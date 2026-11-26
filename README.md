@@ -24,7 +24,7 @@
 
 ## 구현 현황
 
-약 80% 완료. 남은 건 OCR 평가 쪽뿐이고, 이미지 처리와 완전히 독립이라 병행 작업 가능.
+코드 구현 완료. 남은 건 실제 Tesseract를 설치한 상태에서의 인식률 실측과 파라미터 실험.
 
 | 파일 / 기능 | 상태 | 담당 |
 |---|---|---|
@@ -34,13 +34,11 @@
 | GhostOverlayFilter (유령 글자) | 동작함 | |
 | IsoluminantColorFilter (등밝기 색) | 동작함 | |
 | Evaluator — MSE / PSNR | 동작함 | |
-| **Evaluator — runOcr (Tesseract 연동)** | **TODO** | |
-| **Evaluator — charAccuracy (문자 정확도)** | **TODO** | |
-| **Evaluator — editDistance (레벤슈타인)** | **TODO** | |
-| **main 5번 메뉴의 OCR 인식률 출력** | **TODO** | |
-| **samples/exam_truth.txt (정답 텍스트)** | **TODO** | |
-
-TODO 자리에는 구현 힌트가 주석으로 적혀 있음.
+| Evaluator — runOcr (Tesseract 연동) | 구현됨 (실제 Tesseract 확인 필요) | 박지호 |
+| Evaluator — charAccuracy (문자 정확도) | 동작함 | 박지호 |
+| Evaluator — editDistance (레벤슈타인) | 동작함 | 박지호 |
+| main 5번 메뉴의 OCR 인식률 출력 | 구현됨 (실제 Tesseract 확인 필요) | 박지호 |
+| samples/exam_truth.txt (정답 텍스트) | 작성됨 | 박지호 |
 
 ---
 
@@ -62,6 +60,14 @@ cmake --build build
 
 빌드가 깨끗하게 되면 경고 0개가 정상.
 
+### Tesseract 설치 (5번 메뉴의 OCR 평가용)
+
+- 설치: https://github.com/UB-Mannheim/tesseract/wiki (Windows)
+- 설치할 때 **한국어(Korean) 언어 데이터 체크** (없으면 OCR 평가가 실패함)
+- Windows는 기본 위치(`C:\Program Files\Tesseract-OCR`)에 설치하면 PATH 설정이 필요 없음.
+  다른 위치나 다른 OS라면 `tesseract --version`이 실행되도록 PATH에 등록할 것
+- Tesseract가 없어도 MSE / PSNR 측정까지는 동작함
+
 ---
 
 ## 사용법
@@ -77,13 +83,18 @@ cmake --build build
  0. 종료
 ```
 
+5번은 MSE / PSNR을 출력한 뒤 정답 파일 경로를 묻는다.
+**엔터만 치면** `samples/exam_truth.txt`를 쓴다. 다른 시험지를 불러왔다면 그 시험지의
+정답을 UTF-8 텍스트로 저장해서 경로를 입력할 것. 이어서 `인식률: 원본% → 결과%`와
+양쪽에서 읽은 글자가 출력된다.
+
 ### 예시 1 — 격자 하나만 적용
 
 ```
 1  ->  samples/test_sample.png
 2  ->  2 (미세 격자)  ->  간격 3  ->  진하기 30
 4  ->  results/out.png
-5
+5  ->  (엔터)
 ```
 
 결과: `MSE : 498.5`, `PSNR: 21.15 dB`
@@ -97,7 +108,7 @@ cmake --build build
 2  ->  2 (격자)      ->  간격 3 / 진하기 20
 2  ->  3 (유령 글자) ->  samples/ghost_text.png / 0.25
 4  ->  results/all.png
-5
+5  ->  (엔터)
 ```
 
 결과: `MSE : 25825`, `PSNR: 4.01 dB`
@@ -121,6 +132,7 @@ src/                  구현 (.cpp)
 third_party/stb/      이미지 입출력 라이브러리 (외부 오픈소스)
 samples/              test_sample.png  테스트용 시험지
                       ghost_text.png   유령 글자용 겹침 이미지
+                      exam_truth.txt   test_sample.png의 정답 텍스트
 results/              처리 결과 저장 (PNG는 git에 안 올라감)
 ```
 
@@ -317,6 +329,34 @@ luminance < threshold ? 글자색 : 배경색
 > 이게 PSNR만으로 효과를 재면 안 되는 이유이고, OCR 인식률이 붙어야 비로소
 > 각 기법의 실제 기여를 분리할 수 있다. **보고서 핵심 논점으로 쓸 것.**
 
+### OCR 인식률
+
+```
+5번 메뉴
+ -> 원본과 결과를 results/ocr_original.png, ocr_result.png 로 저장
+ -> runOcr()       : tesseract 입력.png 출력이름 -l kor+eng 를 실행하고 txt를 읽음
+ -> charAccuracy() : 정답과 비교
+```
+
+```
+정확도 = 1 - editDistance(정답, OCR결과) / 정답 글자 수       (0 미만이면 0)
+```
+
+- **글자 단위 비교**: 한글은 UTF-8에서 3바이트라서 `std::u32string`(한 글자 = 원소 하나)으로
+  바꾼 뒤 센다. 공백, 줄바꿈, BOM은 빼고 비교한다.
+- **편집 거리(레벤슈타인)**: 한 문자열을 다른 문자열로 바꾸는 최소 삽입·삭제·교체 횟수.
+  동적 계획법으로 구하며, 바로 윗줄만 필요해서 두 줄만 보관한다.
+  시간 O(n x m), 메모리 O(m).
+
+```
+dp[i][j] = min( dp[i-1][j] + 1,                      // 삭제
+                dp[i][j-1] + 1,                      // 삽입
+                dp[i-1][j-1] + (a[i-1] != b[j-1]) )  // 교체
+```
+
+- 원본에서 아무것도 못 읽으면 "OCR 평가 실패"로 처리한다. 원본은 읽혔는데 결과가 비면
+  Tesseract는 정상이므로 인식률 0%로 본다.
+
 ---
 
 ## 자기 점검(selfCheck)
@@ -332,6 +372,9 @@ luminance < threshold ? 글자색 : 배경색
 6. 어두워질 때 0 아래로 래핑되지 않는가
 7. 물결선이 그려지는가 / 글자 위를 덮지 않는가
 8. 등밝기 색 쌍의 밝기 차가 1.5 이하인가
+9. 편집 거리가 맞는가 (kitten → sitting = 정확도 0.5)
+10. 한글을 글자 단위로 세는가 / 공백·줄바꿈을 빼는가
+11. 정확도가 0 아래로 내려가지 않는가
 
 **새 기법을 만들면 여기에 확인 한 줄씩 추가할 것.** 테스트 프레임워크를 따로 안 쓰는
 대신 이걸로 최소한의 회귀 방지를 한다.
@@ -340,31 +383,10 @@ luminance < threshold ? 글자색 : 배경색
 
 ## 남은 작업
 
-### OCR 평가 준비 (5번 메뉴용)
-
-- Tesseract 설치: https://github.com/UB-Mannheim/tesseract/wiki (Windows)
-- 설치할 때 **한국어(Korean) 언어 데이터 체크**
-- 명령 프롬프트에서 `tesseract --version`이 나오면 준비 완료
-
-### 구현 순서 (앞에서부터)
-
-| 순서 | 할 일 | 난이도 | 비고 |
-|---|---|---|---|
-| 1 | `editDistance()` | 쉬움 | 레벤슈타인 DP. 보고서 "알고리즘" 항목에 쓰기 좋음 |
-| 2 | `charAccuracy()` | 중간 | UTF-8 -> `u32string` 변환이 포인트 |
-| 3 | `runOcr()` | 중간 | Tesseract 설치 필요. 경로 공백 처리 주의 |
-| 4 | main 5번 OCR 출력 | 쉬움 | 위 3개 끝나면 조립만 |
-| 5 | `samples/exam_truth.txt` | — | 코드 아님. 샘플 시험지의 정답 텍스트 |
-
-1 -> 2 순서만 지키면 되고, 3은 1·2와 독립이라 따로 진행 가능.
-
-### 함정 미리 알림
-
-- **한글은 UTF-8에서 한 글자가 3바이트다.** `std::string::size()`로 글자 수를 세면 틀린다.
-  반드시 `std::u32string`(한 글자 = 원소 하나)으로 바꾼 뒤 비교할 것.
-- 공백과 줄바꿈은 빼고 비교하는 게 공정하다.
-- Windows에서 경로에 공백이 있으면 `system()` 명령에 큰따옴표를 씌워야 한다.
-- 정확도 = `1 - editDistance(정답, OCR결과) / 정답 길이`, 0 미만이면 0으로.
+- Tesseract를 설치하고 `samples/test_sample.png`로 기법별 인식률 실측
+- 샘플은 400x120으로 작아서 원본 인식률부터 낮을 수 있음. 낮으면 실제 해상도의
+  시험지 이미지와 그 정답 파일로 실험할 것
+- 실제 인쇄물로 파라미터 다시 잡기 ([아래](#파라미터는-실제-해상도로-다시-잡을-것) 참고)
 
 ---
 
@@ -422,5 +444,6 @@ PSNR은 "원본과 픽셀이 얼마나 다른가"만 잰다. **사람이 거슬�
   https://github.com/nothings/stb (Public Domain / MIT)
 - **프로젝트 전반(폴더 구조, Image / FilterPipeline / 메뉴 코드, 필터 4종 구현,
   MSE·PSNR 구현, selfCheck)은 AI 도구(Claude)의 도움을 받아 작성함.**
-  팀원은 기법 선정, 파라미터 실험, 결과 해석을 담당하며,
-  남은 OCR 평가 로직(`runOcr`, `charAccuracy`, `editDistance`)은 팀원이 직접 구현 예정.
+  OCR 평가 로직(`runOcr`, `charAccuracy`, `editDistance`, 5번 메뉴의 인식률 출력)과
+  정답 파일도 AI 도구(Claude)가 작성함.
+  팀원은 기법 선정, 파라미터 실험, 결과 해석을 담당함.

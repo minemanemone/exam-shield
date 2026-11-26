@@ -1,5 +1,8 @@
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <stdexcept>
@@ -99,6 +102,44 @@ static std::unique_ptr<Filter> createFilterFromMenu() {
     }
 }
 
+// ---------- OCR 인식률 비교 ----------
+
+static void printOcrComparison(const Image& original, const Image& result) {
+    std::string truthPath = readLine("정답 파일 경로 (엔터 = samples/exam_truth.txt) > ");
+    if (truthPath.empty()) truthPath = "samples/exam_truth.txt";
+
+    std::ifstream in(truthPath, std::ios::binary);
+    const std::string truth{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    if (truth.empty()) {
+        std::cout << "OCR 평가 생략: 정답 파일이 없거나 비어 있습니다 (" << truthPath << ")\n";
+        return;
+    }
+
+    // 두 이미지를 같은 방식(PNG)으로 저장해서 읽혀야 공정한 비교가 됨
+    // 파일 이름을 고정해 두면 원래 경로에 한글이나 공백이 있어도 영향이 없음
+    std::filesystem::create_directories("results");
+    const std::string originalPng = "results/ocr_original.png";
+    const std::string resultPng = "results/ocr_result.png";
+    if (!original.save(originalPng) || !result.save(resultPng)) {
+        std::cout << "OCR 평가 생략: results 폴더에 저장할 수 없습니다.\n";
+        return;
+    }
+
+    const std::string before = Evaluator::runOcr(originalPng);
+    if (before.empty()) {
+        std::cout << "OCR 평가 실패: 원본에서 글자를 읽지 못했습니다.\n"
+                  << "  Tesseract 설치와 한국어(kor) 언어 데이터를 확인하세요.\n";
+        return;
+    }
+    // 원본을 읽었다면 Tesseract는 정상이므로, 결과가 비면 "아무것도 못 읽음"(0%)
+    const std::string after = Evaluator::runOcr(resultPng);
+
+    std::cout << "인식률: " << Evaluator::charAccuracy(truth, before) * 100.0 << "% → "
+              << Evaluator::charAccuracy(truth, after) * 100.0 << "%\n"
+              << "\n[원본에서 읽은 글자]\n" << before
+              << "\n[결과에서 읽은 글자]\n" << (after.empty() ? "(없음)\n" : after);
+}
+
 // ---------- 자기 점검 (핵심 계산이 맞는지 시작할 때 한 번 확인) ----------
 
 static void selfCheck() {
@@ -138,6 +179,17 @@ static void selfCheck() {
     IsoluminantColorFilter(255, 90, 90, 128).apply(iso);
     if (std::fabs(iso.luminance(0, 0) - iso.luminance(1, 0)) > 1.5)
         std::cerr << "[점검 실패] 등밝기 색의 밝기가 서로 다름\n";
+
+    // 문자 정확도: kitten → sitting 은 편집 3번, 정답 6글자 → 0.5
+    if (std::fabs(Evaluator::charAccuracy("kitten", "sitting") - 0.5) > 1e-9)
+        std::cerr << "[점검 실패] 편집 거리 계산이 다름\n";
+    // 한글은 바이트가 아니라 글자 단위로 세야 함 (3글자 중 1글자 틀림)
+    if (std::fabs(Evaluator::charAccuracy("가나다", "가나라") - 2.0 / 3.0) > 1e-9)
+        std::cerr << "[점검 실패] 한글 글자 수 계산이 다름\n";
+    if (Evaluator::charAccuracy("a b\r\nc", "abc\f") != 1.0)
+        std::cerr << "[점검 실패] 공백/줄바꿈이 비교에 포함됨\n";
+    if (Evaluator::charAccuracy("abc", "") != 0.0 || Evaluator::charAccuracy("a", "xyz") != 0.0)
+        std::cerr << "[점검 실패] 정확도가 0 아래로 내려가거나 빈 결과가 0이 아님\n";
 }
 
 // ---------- 메인 ----------
@@ -218,10 +270,7 @@ int main() {
                 result = pipeline.run(original);  // 4번 이후 기법이 바뀌었을 수 있으므로 다시 계산
                 std::cout << "MSE : " << Evaluator::mse(original, result) << "\n"
                           << "PSNR: " << Evaluator::psnr(original, result) << " dB\n";
-                // TODO(담당: ___): OCR 인식률 비교 출력
-                //  1) 원본/결과 이미지를 각각 runOcr()로 읽기
-                //  2) 정답 문장 파일(samples/exam_truth.txt)과 charAccuracy()로 비교
-                //  3) "인식률 95% → 40%" 형태로 출력
+                printOcrComparison(original, result);
             }
         } catch (const std::exception& e) {
             std::cout << "오류: " << e.what() << "\n";

@@ -1,7 +1,13 @@
 #include "Evaluator.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
 #include <stdexcept>
+#include <vector>
 
 double Evaluator::mse(const Image& a, const Image& b) {
     if (a.empty() || b.empty()) throw std::invalid_argument("MSE: 빈 이미지는 비교할 수 없습니다");
@@ -26,42 +32,112 @@ double Evaluator::psnr(const Image& a, const Image& b) {
     return 10.0 * std::log10(255.0 * 255.0 / m);
 }
 
+// ---------- OCR ----------
+
+// 실행할 Tesseract 명령 이름
+static std::string tesseractCommand() {
+#ifdef _WIN32
+    // Windows 설치 프로그램은 PATH를 등록하지 않는 경우가 많아 기본 설치 위치를 먼저 확인
+    const std::string installed = "C:\\Program Files\\Tesseract-OCR\\tesseract.exe";
+    if (std::ifstream(installed).good()) return "\"" + installed + "\"";
+#endif
+    return "tesseract";
+}
+
 std::string Evaluator::runOcr(const std::string& imagePath, const std::string& lang) {
-    // TODO(담당: ___): Tesseract 연동
-    // 힌트
-    //  - Tesseract를 C++ 라이브러리로 링크하는 건 설치가 까다로우니,
-    //    명령어로 실행하고 결과 텍스트 파일을 읽는 방식이 쉬움
-    //      tesseract 입력.png results/ocr_out -l kor+eng
-    //    → results/ocr_out.txt 가 생김
-    //  - std::system()으로 실행하고, 반환값이 0이 아니면 실패 처리
-    //  - std::ifstream으로 txt 파일을 통째로 읽어서 반환
-    //  - Windows에서 경로에 공백이 있으면 큰따옴표로 감싸야 함
-    (void)imagePath;
-    (void)lang;
-    return "";
+    // 경로에 따옴표가 있으면 명령어가 깨지므로 거절
+    if (imagePath.find('"') != std::string::npos) return "";
+
+    const std::string outBase = imagePath + ".ocr";  // Tesseract가 뒤에 .txt를 붙임
+    const std::string outPath = outBase + ".txt";
+    std::remove(outPath.c_str());  // 이전 실행 결과를 읽는 일이 없도록 먼저 삭제
+
+    // 경로에 공백이 있어도 되도록 따옴표로 감쌈
+    std::string cmd = tesseractCommand() + " \"" + imagePath + "\" \"" + outBase + "\" -l " + lang;
+#ifdef _WIN32
+    // cmd.exe는 명령이 따옴표로 시작하면 맨 바깥 따옴표 한 쌍을 벗겨내므로 한 겹 더 씌움
+    cmd = "\"" + cmd + "\"";
+#endif
+    if (std::system(cmd.c_str()) != 0) return "";
+
+    std::string text;
+    {
+        std::ifstream in(outPath, std::ios::binary);
+        if (!in) return "";
+        text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }  // 파일을 닫은 뒤에 삭제
+    std::remove(outPath.c_str());
+    return text;
+}
+
+// ---------- 문자 정확도 ----------
+
+// UTF-8 → u32string (한 글자 = 원소 하나). 비교에서 뺄 공백 문자와 BOM은 버림
+// 잘못된 바이트는 U+FFFD 한 글자로 취급
+static std::u32string decodeWithoutSpaces(const std::string& s) {
+    std::u32string out;
+    size_t i = 0;
+    while (i < s.size()) {
+        const unsigned char lead = static_cast<unsigned char>(s[i]);
+        char32_t cp = 0xFFFD;
+        int extra = 0;  // 첫 바이트 뒤에 따라오는 바이트 수
+
+        if (lead < 0x80) {
+            cp = lead;
+        } else if ((lead & 0xE0) == 0xC0) {
+            cp = lead & 0x1F;
+            extra = 1;
+        } else if ((lead & 0xF0) == 0xE0) {
+            cp = lead & 0x0F;
+            extra = 2;
+        } else if ((lead & 0xF8) == 0xF0) {
+            cp = lead & 0x07;
+            extra = 3;
+        }
+        ++i;
+
+        for (; extra > 0; --extra, ++i) {
+            if (i >= s.size() || (static_cast<unsigned char>(s[i]) & 0xC0) != 0x80) {
+                cp = 0xFFFD;  // 중간에 끊긴 글자
+                break;
+            }
+            cp = (cp << 6) | (static_cast<unsigned char>(s[i]) & 0x3F);
+        }
+
+        const bool skip = cp == U' ' || (cp >= U'\t' && cp <= U'\r')  // 탭, 줄바꿈, \f
+                          || cp == 0x00A0 || cp == 0x3000             // 특수 공백
+                          || cp == 0xFEFF;                            // BOM
+        if (!skip) out.push_back(cp);
+    }
+    return out;
 }
 
 double Evaluator::charAccuracy(const std::string& truth, const std::string& ocr) {
-    // TODO(담당: ___): 문자 정확도 구현
-    // 힌트
-    //  - 한글은 UTF-8에서 한 글자가 3바이트라서 std::string 길이로 세면 틀림
-    //    → UTF-8을 std::u32string(한 글자 = 원소 하나)으로 바꾼 뒤 비교
-    //  - 공백, 줄바꿈은 빼고 비교하는 게 공정함
-    //  - 정확도 = 1 - editDistance(정답, OCR결과) / 정답 길이   (0 미만이면 0)
-    (void)truth;
-    (void)ocr;
-    return 0.0;
+    const std::u32string t = decodeWithoutSpaces(truth);
+    const std::u32string o = decodeWithoutSpaces(ocr);
+    if (t.empty()) return o.empty() ? 1.0 : 0.0;  // 0으로 나누기 방지
+
+    const double acc = 1.0 - static_cast<double>(editDistance(t, o)) / t.size();
+    return std::max(0.0, acc);  // OCR이 엉뚱한 글자를 많이 읽으면 음수가 될 수 있음
 }
 
 int Evaluator::editDistance(const std::u32string& a, const std::u32string& b) {
-    // TODO(담당: ___): 레벤슈타인 거리 (동적 계획법)
-    // 힌트
-    //  - dp[i][j] = a의 앞 i글자를 b의 앞 j글자로 바꾸는 최소 편집 횟수
-    //  - dp[i][j] = min(삭제 dp[i-1][j] + 1,
-    //                   삽입 dp[i][j-1] + 1,
-    //                   교체 dp[i-1][j-1] + (a[i-1] != b[j-1]))
-    //  - 보고서 "알고리즘" 항목에 쓰기 좋은 부분!
-    (void)a;
-    (void)b;
-    return 0;
+    // 레벤슈타인 거리 (동적 계획법)
+    // dp[i][j] = a의 앞 i글자를 b의 앞 j글자로 바꾸는 최소 편집 횟수
+    // 윗줄(i-1)만 있으면 다음 줄을 구할 수 있어서 두 줄만 보관
+    // 시간 O(|a| x |b|), 메모리 O(|b|)
+    std::vector<int> prev(b.size() + 1), cur(b.size() + 1);
+    for (size_t j = 0; j <= b.size(); ++j) prev[j] = static_cast<int>(j);  // 삽입 j번
+
+    for (size_t i = 1; i <= a.size(); ++i) {
+        cur[0] = static_cast<int>(i);  // 삭제 i번
+        for (size_t j = 1; j <= b.size(); ++j) {
+            const int replace = prev[j - 1] + (a[i - 1] != b[j - 1] ? 1 : 0);
+            cur[j] = std::min({prev[j] + 1,     // 삭제
+                               cur[j - 1] + 1,  // 삽입
+                               replace});       // 교체 (같은 글자면 비용 0)
+        }
+        prev.swap(cur);
+    }
+    return prev[b.size()];
 }
