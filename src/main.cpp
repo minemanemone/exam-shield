@@ -1,3 +1,4 @@
+#include <cmath>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -117,6 +118,26 @@ static void selfCheck() {
     Image c(1, 1, 10);
     GridPatternFilter(1, 255).apply(c);
     if (c.get(0, 0, 0) != 0) std::cerr << "[점검 실패] 어두워질 때 0 아래로 넘어감\n";
+
+    // 물결선: 흰 배경에는 선이 그려지고, 이미 어두운 글자 위에는 안 그려져야 함
+    Image w(40, 40, 255);
+    WavePatternFilter(60, 6, 7, 50).apply(w);
+    int changed = 0;
+    for (int y = 0; y < 40; ++y)
+        for (int x = 0; x < 40; ++x)
+            if (w.get(x, y, 0) != 255) ++changed;
+    if (changed == 0) std::cerr << "[점검 실패] 물결선이 하나도 안 그려짐\n";
+
+    Image dark(40, 40, 0);
+    WavePatternFilter(60, 6, 7, 50).apply(dark);
+    if (dark.get(20, 20, 0) != 0) std::cerr << "[점검 실패] 물결선이 글자 위를 덮음\n";
+
+    // 등밝기: 글자와 배경의 밝기가 같아야 함 (흑백으로 바꾸면 글자가 사라짐)
+    Image iso(2, 1, 255);
+    for (int ch = 0; ch < 3; ++ch) iso.set(0, 0, ch, 0);
+    IsoluminantColorFilter(255, 90, 90, 128).apply(iso);
+    if (std::fabs(iso.luminance(0, 0) - iso.luminance(1, 0)) > 1.5)
+        std::cerr << "[점검 실패] 등밝기 색의 밝기가 서로 다름\n";
 }
 
 // ---------- 메인 ----------

@@ -15,6 +15,7 @@ include/            헤더 (.h)
 src/                구현 (.cpp)
 third_party/stb/    이미지 입출력 라이브러리 (외부 오픈소스)
 samples/            테스트용 시험지 이미지 (test_sample.png)
+                    유령 글자용 겹침 이미지 (ghost_text.png)
 results/            처리 결과 저장
 ```
 
@@ -42,10 +43,10 @@ cmake --build build
 | 파일 | 상태 | 담당 |
 |---|---|---|
 | Image, FilterPipeline, main 메뉴 | 동작함 | |
-| WavePatternFilter | TODO | |
+| WavePatternFilter | 동작함 | |
 | GridPatternFilter | 동작함 | |
-| GhostOverlayFilter | TODO | |
-| IsoluminantColorFilter | TODO | |
+| GhostOverlayFilter | 동작함 | |
+| IsoluminantColorFilter | 동작함 | |
 | Evaluator (MSE/PSNR) | 동작함 | |
 | Evaluator (OCR, 편집 거리) | TODO | |
 
