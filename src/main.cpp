@@ -104,14 +104,22 @@ static std::unique_ptr<Filter> createFilterFromMenu() {
 
 // ---------- OCR 인식률 비교 ----------
 
-static void printOcrComparison(const Image& original, const Image& result) {
+// 정답 문장 파일을 통째로 읽음. 없거나 비어 있으면 빈 문자열을 돌려주고 안내를 출력
+static std::string readTruthFile() {
     std::string truthPath = readLine("정답 파일 경로 (엔터 = samples/exam_truth.txt) > ");
     if (truthPath.empty()) truthPath = "samples/exam_truth.txt";
 
     std::ifstream in(truthPath, std::ios::binary);
-    const std::string truth{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    std::string truth{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    if (truth.empty())
+        std::cout << "정답 파일이 없거나 비어 있습니다 (" << truthPath << ")\n";
+    return truth;
+}
+
+static void printOcrComparison(const Image& original, const Image& result) {
+    const std::string truth = readTruthFile();
     if (truth.empty()) {
-        std::cout << "OCR 평가 생략: 정답 파일이 없거나 비어 있습니다 (" << truthPath << ")\n";
+        std::cout << "OCR 평가 생략.\n";
         return;
     }
 
@@ -138,6 +146,34 @@ static void printOcrComparison(const Image& original, const Image& result) {
               << Evaluator::charAccuracy(truth, after) * 100.0 << "%\n"
               << "\n[원본에서 읽은 글자]\n" << before
               << "\n[결과에서 읽은 글자]\n" << (after.empty() ? "(없음)\n" : after);
+}
+
+// ---------- 찍은 사진의 인식률 측정 (실물 인쇄 실험용) ----------
+
+static void measurePhotoAccuracy() {
+    const std::string photoPath = readLine("사진 파일 경로 (예: results/photo_A.jpg) > ");
+    if (photoPath.empty()) {
+        std::cout << "경로를 입력하세요.\n";
+        return;
+    }
+    // 파일 유무를 먼저 확인해야 "경로 오타"와 "Tesseract 문제"를 구분할 수 있음
+    if (!std::ifstream(photoPath, std::ios::binary).good()) {
+        std::cout << "사진 파일을 열 수 없습니다: " << photoPath << "\n";
+        return;
+    }
+
+    const std::string truth = readTruthFile();
+    if (truth.empty()) return;
+
+    const std::string ocr = Evaluator::runOcr(photoPath);
+    if (ocr.empty()) {
+        std::cout << "인식률: 0% (글자를 하나도 못 읽음)\n"
+                  << "  Tesseract가 설치돼 있는지도 함께 확인하세요. 설치 전이면 이 결과는 무의미합니다.\n";
+        return;
+    }
+
+    std::cout << "인식률: " << Evaluator::charAccuracy(truth, ocr) * 100.0 << "%\n"
+              << "\n[사진에서 읽은 글자]\n" << ocr;
 }
 
 // ---------- 자기 점검 (핵심 계산이 맞는지 시작할 때 한 번 확인) ----------
@@ -219,8 +255,9 @@ int main() {
                   << " 3. 기법 목록 보기 / 삭제\n"
                   << " 4. 적용하고 저장하기\n"
                   << " 5. 효과 평가 (원본 vs 결과)\n"
+                  << " 6. 찍은 사진의 인식률 측정 (실물 실험용)\n"
                   << " 0. 종료\n";
-        int menu = readInt("선택 > ", 0, 5);
+        int menu = readInt("선택 > ", 0, 6);
 
         try {
             if (menu == 0) break;
@@ -271,6 +308,9 @@ int main() {
                 std::cout << "MSE : " << Evaluator::mse(original, result) << "\n"
                           << "PSNR: " << Evaluator::psnr(original, result) << " dB\n";
                 printOcrComparison(original, result);
+            } else if (menu == 6) {
+                // 이미지를 안 불러와도 됨 — 사진 파일만 있으면 측정 가능
+                measurePhotoAccuracy();
             }
         } catch (const std::exception& e) {
             std::cout << "오류: " << e.what() << "\n";
