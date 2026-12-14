@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>프레임 교대 실험 — 사람만 읽는 화면</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; height:100%; overflow:hidden;
+               font-family:"Malgun Gothic","맑은 고딕",sans-serif; background:#111; }
+  #screen { display:block; width:100vw; height:100vh; }
+
+  #panel {
+    position:fixed; top:14px; left:14px; width:340px; max-height:calc(100vh - 28px);
+    overflow-y:auto; background:rgba(16,20,32,.95); color:#e8ecf5;
+    border:1px solid #39415c; border-radius:10px; padding:14px 16px;
+    font-size:13px; line-height:1.55; z-index:10;
+  }
+  #panel.hidden { display:none; }
+  #panel h1 { margin:0 0 2px; font-size:15px; color:#9ecbff; }
+  #panel h2 { margin:14px 0 6px; font-size:12.5px; color:#9ecbff;
+              border-top:1px solid #39415c; padding-top:10px; }
+  p.sub { margin:0 0 10px; font-size:11.5px; color:#8e97ad; }
+  label { display:block; margin:9px 0 3px; font-size:12px; color:#b9c2d6; }
+  input[type=range] { width:100%; }
+  textarea { width:100%; height:54px; background:#0b0e18; color:#e8ecf5;
+             border:1px solid #39415c; border-radius:5px; padding:6px;
+             font-family:inherit; font-size:12px; resize:vertical; }
+  button { background:#2d44ea; color:#fff; border:0; border-radius:5px;
+           padding:7px 10px; font-size:12px; cursor:pointer;
+           font-family:inherit; margin:3px 3px 0 0; }
+  button:hover { background:#4257ef; }
+  button.off { background:#39415c; }
+  .modebtn { background:#39415c; }
+  .modebtn.on { background:#2d44ea; }
+  .qbtn { background:#39415c; padding:6px 11px; }
+  .qbtn.on { background:#2d44ea; }
+  #answers { background:#0b0e18; border:1px solid #39415c; border-radius:5px;
+             padding:8px 10px; margin-top:9px; font-size:12px; color:#b9c2d6; }
+  .val { color:#9efcf8; font-weight:bold; }
+  ol { margin:6px 0 0; padding-left:18px; }
+  ol li { margin-bottom:5px; }
+  .warn { color:#ffcf6b; } .bad { color:#ff8e8e; } .ok { color:#86f0a0; }
+  #showBtn { position:fixed; top:14px; left:14px; z-index:11; display:none; }
+</style>
+</head>
+<body>
+<canvas id="screen"></canvas>
+<button id="showBtn">조작판 보이기 (H)</button>
+
+<div id="panel">
+  <h1>프레임 교대 실험</h1>
+  <p class="sub">같은 화면을 사람은 읽고 카메라는 못 읽게 만드는 실험</p>
+
+  <div id="hz">주사율 측정 중…</div>
+  <div id="selfcheck"></div>
+
+  <h2>1. 방식</h2>
+  <button class="modebtn on" id="mDecoy">가짜 글자</button>
+  <button class="modebtn" id="mNoise">랜덤 노이즈</button>
+  <p class="sub" id="modeDesc" style="margin-top:7px"></p>
+  <div id="tileWrap">
+    <button class="modebtn on" id="mTile">타일 섞기: 켬</button>
+    <p class="sub" style="margin-top:7px">
+      끄면 A장은 가짜 글이 또렷하지만, <b>B장에 진짜 글이 그대로 드러납니다.</b>
+      켜면 두 장 다 조각나서 어느 쪽을 찍어도 읽기 어려워집니다.
+    </p>
+  </div>
+
+  <h2>2. 문제 고르기</h2>
+  <div id="qpick">
+    <button class="qbtn" data-q="0">1</button>
+    <button class="qbtn" data-q="1">2</button>
+    <button class="qbtn" data-q="2">3</button>
+    <button class="qbtn" data-q="3">4</button>
+    <button class="qbtn" data-q="4">5</button>
+    <button class="qbtn" data-q="-1">직접 입력</button>
+  </div>
+  <div id="answers"></div>
+
+  <label>진짜 글 — 사람이 읽을 내용</label>
+  <textarea id="text">1. 다음 중 옳은 것은?
+① 가   ② 나   ③ 다   ④ 라</textarea>
+
+  <div id="decoyWrap">
+    <h2>3. 가짜 글 (카메라가 읽을 내용)</h2>
+    <textarea id="decoy">7. 아래 그림을 참고하시오
+③ 다   ① 가   ④ 라   ② 나</textarea>
+    <p class="sub" style="margin-top:6px">
+      진짜 글과 <b>글자 수와 줄 수를 비슷하게</b> 맞추면 더 자연스럽게 속습니다.
+    </p>
+  </div>
+
+  <h2>4. 조절</h2>
+  <label>글자 크기 <span class="val" id="sizeV">64</span> px</label>
+  <input type="range" id="size" min="24" max="160" value="64">
+
+  <label>글자 진하기 <span class="val" id="conV">50</span>
+    <span style="color:#8e97ad">(낮출수록 카메라가 어려워지지만 눈도 흐려짐)</span></label>
+  <input type="range" id="con" min="15" max="70" value="50">
+
+  <div id="noiseWrap" style="display:none">
+    <label>노이즈 알갱이 크기 <span class="val" id="blockV">2</span> px</label>
+    <input type="range" id="block" min="1" max="24" value="2">
+  </div>
+
+  <h2>5. 조작</h2>
+  <button id="freeze">한 프레임만 보기 (Space)</button>
+  <button id="full">전체화면 (F)</button>
+  <button id="hide">조작판 숨기기 (H)</button>
+
+  <h2>6. 오른쪽 위 네모 두 개 — 진단용</h2>
+  <p class="sub" style="margin-top:4px">
+    왼쪽은 <b>항상 회색</b>인 기준입니다. 오른쪽은 <b>A장에서 검정, B장에서 흰색</b>입니다.<br><br>
+    사진을 찍은 뒤 오른쪽 네모를 보세요.<br>
+    · <b>검정이나 흰색</b>으로 나왔다 → 카메라가 한 장만 잡음. <span class="ok">교대는 정상</span>입니다.<br>
+    · <b>왼쪽과 같은 회색</b>으로 나왔다 → 두 장을 겹쳐 받음. <span class="bad">셔터가 느린 것</span>이니 더 빠르게 하세요.
+  </p>
+
+  <h2>7. 실험 순서</h2>
+  <ol>
+    <li><b>F</b>로 전체화면, <b>H</b>로 조작판 숨기기</li>
+    <li>눈으로 진짜 글이 읽히는지 확인</li>
+    <li>휴대폰으로 촬영 (밝은 곳, 플래시 끄기)</li>
+    <li>오른쪽 위 네모로 <b>교대가 먹혔는지</b> 먼저 확인</li>
+    <li>교대가 먹혔는데도 진짜 글이 읽히면, 진하기를 낮춰 다시 시도</li>
+  </ol>
+</div>
+
+<script>
+"use strict";
+
+// 배경 밝기. 가짜 글자 방식은 B = 2*진짜 - 가짜 라서 값이 0~255를 벗어나기 쉽다.
+// 넘치면 잘려서 두 장의 평균이 진짜 글로 복원되지 않으므로, 가운데로 모아 둔다.
+const BG = 160;
+
+const cv = document.getElementById("screen");
+const ctx = cv.getContext("2d", { willReadFrequently: true });
+const panel = document.getElementById("panel");
+const showBtn = document.getElementById("showBtn");
+const $ = id => document.getElementById(id);
+
+const el = {
+  text: $("text"), decoy: $("decoy"), size: $("size"), con: $("con"), block: $("block"),
+  sizeV: $("sizeV"), conV: $("conV"), blockV: $("blockV"),
+  hz: $("hz"), check: $("selfcheck"), modeDesc: $("modeDesc"),
+};
+
+let mode = "decoy";           // "decoy" | "noise"
+let frameA = null, frameB = null, parity = 0, frozen = false;
+let lastBase = null, lastDecoy = null;   // 자동 테스트에서 비교 기준으로 씀
+let tiles = true;
+
+/** 글 한 덩어리를 캔버스에 그리고 픽셀을 읽어 온다. */
+function renderText(str, w, h, dpr, fg) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = `rgb(${BG},${BG},${BG})`;
+  ctx.fillRect(0, 0, w, h);
+
+  const px = Math.max(12, Number(el.size.value) * dpr);
+  ctx.fillStyle = `rgb(${fg},${fg},${fg})`;
+  ctx.font = `bold ${px}px "Malgun Gothic","맑은 고딕",sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  const lines = str.split("\n");
+  const lh = px * 1.45;
+  const top = h / 2 - (lines.length - 1) * lh / 2;
+  lines.forEach((ln, i) => ctx.fillText(ln, w / 2, top + i * lh));
+
+  return ctx.getImageData(0, 0, w, h);
+}
+
+function setGray(img, i, v) {
+  img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+  img.data[i + 3] = 255;
+}
+
+/** 진단용 네모 두 개. 사진에서 교대가 실제로 먹혔는지 눈으로 가린다. */
+function stampMarkers(a, b, w, h, dpr) {
+  const S = Math.round(70 * dpr), pad = Math.round(22 * dpr);
+  const box = (img, x0, v) => {
+    for (let y = pad; y < pad + S && y < h; y++)
+      for (let x = x0; x < x0 + S && x < w; x++) setGray(img, (y * w + x) * 4, v);
+  };
+  const right = w - S - pad, left = w - 2 * S - pad * 2;
+  box(a, left, 127); box(b, left, 128);   // 기준: 두 장 모두 회색 → 평균 127.5
+  box(a, right, 0);  box(b, right, 255);  // 교대: 평균도 127.5 로 같아짐
+}
+
+function buildFrames() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(window.innerWidth * dpr));
+  const h = Math.max(1, Math.round(window.innerHeight * dpr));
+  cv.width = w; cv.height = h;
+  cv.style.width = window.innerWidth + "px";
+  cv.style.height = window.innerHeight + "px";
+
+  const con = Number(el.con.value);
+  const fg = BG - con;
+  const base = renderText(el.text.value, w, h, dpr, fg);
+  const a = ctx.createImageData(w, h);
+  const b = ctx.createImageData(w, h);
+  const n = w * h;
+
+  lastBase = base; lastDecoy = null;
+
+  if (mode === "decoy") {
+    // A = 가짜 글, B = 2*진짜 - 가짜  →  (A+B)/2 = 진짜
+    const dec = renderText(el.decoy.value, w, h, dpr, fg);
+    lastDecoy = dec;
+
+    // 타일마다 "어느 장이 잔여분을 떠안을지"를 무작위로 바꾼다.
+    // 안 그러면 B장 한 장에 진짜 글이 통째로 모여서, 그 장을 찍히면 끝이다.
+    const T = Math.max(1, Math.round(28 * dpr));
+    const tw = Math.ceil(w / T);
+    let flip = null;
+    if (tiles) {
+      flip = new Uint8Array(tw * Math.ceil(h / T));
+      for (let k = 0; k < flip.length; k++) flip[k] = Math.random() < 0.5 ? 1 : 0;
+    }
+    for (let y = 0; y < h; y++) {
+      const trow = ((y / T) | 0) * tw;
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const d = dec.data[i], resid = 2 * base.data[i] - d;
+        if (flip && flip[trow + ((x / T) | 0)]) { setGray(a, i, resid); setGray(b, i, d); }
+        else { setGray(a, i, d); setGray(b, i, resid); }
+      }
+    }
+  } else {
+    // A = 진짜 + 노이즈, B = 진짜 - 노이즈
+    const blk = Math.max(1, Number(el.block.value));
+    const amp = Math.min(con, 255 - BG);
+    const bw = Math.ceil(w / blk);
+    const noise = new Int16Array(bw * Math.ceil(h / blk));
+    for (let i = 0; i < noise.length; i++)
+      noise[i] = Math.round((Math.random() * 2 - 1) * amp);
+    for (let y = 0; y < h; y++) {
+      const row = ((y / blk) | 0) * bw;
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4, v = base.data[i], q = noise[row + ((x / blk) | 0)];
+        setGray(a, i, v + q);
+        setGray(b, i, v - q);
+      }
+    }
+  }
+
+  selfCheck(base, a, b);
+  stampMarkers(a, b, w, h, dpr);   // 점검 뒤에 찍어야 네모가 검사에 안 걸린다
+  frameA = a; frameB = b;
+}
+
+/**
+ * 자체 점검: A와 B의 평균이 진짜 글과 같아야 한다.
+ * 어긋나면 값이 0~255에서 잘린 것이고, 사람 눈에도 진짜 글이 깨끗하게 안 보인다.
+ */
+function selfCheck(base, a, b) {
+  let worst = 0;
+  const n = base.data.length / 4;
+  for (let k = 0; k < 5000; k++) {
+    const i = ((Math.random() * n) | 0) * 4;
+    worst = Math.max(worst, Math.abs((a.data[i] + b.data[i]) / 2 - base.data[i]));
+  }
+  el.check.innerHTML = worst < 1
+    ? '<span class="ok">자체 점검 통과 — 두 장의 평균 = 진짜 글</span>'
+    : `<span class="bad">자체 점검 실패 — 오차 ${worst.toFixed(1)}. 진하기를 낮추세요</span>`;
+}
+
+// ---- 주사율 측정 ----
+let times = [];
+function updateHz(t) {
+  times.push(t);
+  if (times.length > 61) times.shift();
+  if (times.length < 61) return;
+  const fps = 60000 / (times[60] - times[0]);
+  let msg, cls;
+  if (fps >= 100) { msg = "충분합니다."; cls = "ok"; }
+  else if (fps >= 75) { msg = "경계선입니다. 깜빡임이 조금 보일 수 있습니다."; cls = "warn"; }
+  else { msg = "부족합니다. 깜빡임이 눈에 보입니다."; cls = "bad"; }
+  el.hz.innerHTML = `주사율 <span class="val">${fps.toFixed(0)}Hz</span> · `
+    + `글 한 장당 <span class="val">${(fps / 2).toFixed(0)}Hz</span> `
+    + `<span class="${cls}">${msg}</span>`;
+}
+
+function loop(t) {
+  updateHz(t);
+  if (!frozen && frameA && frameB) {
+    ctx.putImageData(parity ? frameB : frameA, 0, 0);
+    parity ^= 1;
+  }
+  requestAnimationFrame(loop);
+}
+
+// ---- 조작 ----
+const DESC = {
+  decoy: "진짜 글과 가짜 글을 번갈아 띄웁니다. 카메라는 한 장만 잡아 "
+       + "<b>가짜 글을 자신 있게 잘못 읽습니다.</b> 이쪽이 훨씬 강합니다.",
+  noise: "진짜 글에 노이즈를 더했다 뺐다 합니다. <b>넓은 면적에서는 노이즈가 "
+       + "서로 상쇄돼 글자가 그대로 보입니다.</b> 비교용으로만 두었습니다.",
+};
+function setMode(m) {
+  mode = m;
+  $("mDecoy").classList.toggle("on", m === "decoy");
+  $("mNoise").classList.toggle("on", m === "noise");
+  $("decoyWrap").style.display = m === "decoy" ? "block" : "none";
+  $("tileWrap").style.display = m === "decoy" ? "block" : "none";
+  $("noiseWrap").style.display = m === "noise" ? "block" : "none";
+  el.modeDesc.innerHTML = DESC[m];
+  rebuild();
+}
+function rebuild() {
+  el.sizeV.textContent = el.size.value;
+  el.conV.textContent = el.con.value;
+  el.blockV.textContent = el.block.value;
+  buildFrames();
+}
+["input", "change"].forEach(ev =>
+  [el.text, el.decoy, el.size, el.con, el.block].forEach(n => n.addEventListener(ev, rebuild)));
+window.addEventListener("resize", rebuild);
+$("mDecoy").addEventListener("click", () => setMode("decoy"));
+$("mNoise").addEventListener("click", () => setMode("noise"));
+function setTiles(on) {
+  tiles = on;
+  $("mTile").classList.toggle("on", on);
+  $("mTile").textContent = "타일 섞기: " + (on ? "켬" : "끔");
+  rebuild();
+}
+$("mTile").addEventListener("click", () => setTiles(!tiles));
+
+const freezeBtn = $("freeze");
+function toggleFreeze() {
+  frozen = !frozen;
+  freezeBtn.classList.toggle("off", frozen);
+  freezeBtn.textContent = frozen ? "교대 다시 시작 (Space)" : "한 프레임만 보기 (Space)";
+  if (frozen && frameA) ctx.putImageData(frameA, 0, 0);
+}
+function togglePanel() {
+  panel.classList.toggle("hidden");
+  showBtn.style.display = panel.classList.contains("hidden") ? "block" : "none";
+}
+function toggleFull() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen();
+}
+freezeBtn.addEventListener("click", toggleFreeze);
+$("hide").addEventListener("click", togglePanel);
+showBtn.addEventListener("click", togglePanel);
+$("full").addEventListener("click", toggleFull);
+window.addEventListener("keydown", e => {
+  if (e.target === el.text || e.target === el.decoy) return;
+  if (e.code === "Space") { e.preventDefault(); toggleFreeze(); }
+  else if (e.key === "h" || e.key === "H") togglePanel();
+  else if (e.key === "f" || e.key === "F") toggleFull();
+  else if (e.key >= "1" && e.key <= "5") loadQ(Number(e.key) - 1);
+});
+
+// ---- 문제 묶음 ----
+// 가짜 문제는 진짜와 줄 수·길이를 맞추되, 정답 번호가 서로 겹치지 않게 골랐다.
+// 번호가 같으면 베껴도 우연히 정답이 되어 실험이 의미를 잃는다.
+const BANK = [
+  { q: "1. 3 + 4 × 2 의 값은?\n① 11   ② 14   ③ 10   ④ 12",
+    d: "1. 9 − 2 × 3 의 값은?\n① 21   ② 3   ③ 7   ④ 1",
+    a: "① 11", da: "② 3" },
+  { q: "2. 1기압에서 물의 끓는점은?\n① 50℃   ② 80℃   ③ 100℃   ④ 120℃",
+    d: "2. 1기압에서 물의 어는점은?\n① 0℃   ② 10℃   ③ −20℃   ④ 32℃",
+    a: "③ 100℃", da: "① 0℃" },
+  { q: "3. 다음 중 포유류는?\n① 상어   ② 개구리   ③ 돌고래   ④ 독수리",
+    d: "3. 다음 중 파충류는?\n① 도마뱀   ② 연어   ③ 참새   ④ 두꺼비",
+    a: "③ 돌고래", da: "① 도마뱀" },
+  { q: "4. ‘빈번하다’와 뜻이 가까운 말은?\n① 드물다   ② 잦다   ③ 느리다   ④ 조용하다",
+    d: "4. ‘희소하다’와 뜻이 가까운 말은?\n① 흔하다   ② 빠르다   ③ 시끄럽다   ④ 드물다",
+    a: "② 잦다", da: "④ 드물다" },
+  { q: "5. 1, 3, 6, 10, 15 다음 수는?\n① 18   ② 20   ③ 21   ④ 25",
+    d: "5. 2, 4, 8, 16, 32 다음 수는?\n① 64   ② 48   ③ 40   ④ 36",
+    a: "③ 21", da: "① 64" },
+];
+
+function markPick(idx) {
+  document.querySelectorAll(".qbtn").forEach(btn =>
+    btn.classList.toggle("on", Number(btn.dataset.q) === idx));
+}
+function loadQ(idx) {
+  markPick(idx);
+  if (idx < 0) { $("answers").innerHTML = "직접 입력한 글을 씁니다."; return; }
+  const it = BANK[idx];
+  el.text.value = it.q;
+  el.decoy.value = it.d;
+  $("answers").innerHTML =
+    `사람이 읽고 풀면 <span class="ok">${it.a}</span> · `
+    + `카메라가 읽고 풀면 <span class="bad">${it.da}</span><br>`
+    + `<span style="color:#8e97ad">사진 속 답이 빨간색이면 속은 것 — 실험 성공입니다.</span>`;
+  rebuild();
+}
+document.querySelectorAll(".qbtn").forEach(btn =>
+  btn.addEventListener("click", () => loadQ(Number(btn.dataset.q))));
+// 직접 고쳐 쓰기 시작하면 묶음 선택을 풀어 준다
+[el.text, el.decoy].forEach(n => n.addEventListener("input", () => markPick(-1)));
+
+// ---- 자동 테스트용 훅 ----
+// 사람이 쓰는 기능은 아니고, cbt/test.js 가 Chrome에 붙어 숫자를 뽑아갈 때 쓴다.
+window.__test = {
+  answers: BANK.map(x => ({ real: x.a, decoy: x.da })),
+  setup(idx, con, m, useTiles) {
+    setMode(m);
+    if (idx >= 0) loadQ(idx);
+    el.con.value = String(con);
+    if (useTiles !== undefined) setTiles(!!useTiles);
+    rebuild();
+  },
+  measure() {
+    const w = cv.width, h = cv.height;
+    const y0 = Math.floor(h * 0.25), y1 = Math.ceil(h * 0.75);  // 진단 네모 제외
+    const base = lastBase.data, dec = lastDecoy && lastDecoy.data;
+    const A = frameA.data, B = frameB.data, thr = BG - 5;
+
+    // 두 글이 같은 자리에 겹치면 "진짜 글이 보인다"와 "가짜 글이 보인다"가 구분되지 않는다.
+    // 그래서 한쪽에만 획이 있는 픽셀(realOnly / decoyOnly)만 골라서 잰다.
+    const realOnly = [], decoyOnly = [], plain = [];
+    for (let y = y0; y < y1; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const r = base[i] < thr, d = dec ? dec[i] < thr : false;
+      if (r && !d) realOnly.push(i);
+      else if (d && !r) decoyOnly.push(i);
+      else if (!r && !d) plain.push(i);
+    }
+    const mean = (pick, idx) => {
+      if (!idx.length) return null;
+      let s = 0;
+      for (const i of idx) s += pick(i);
+      return s / idx.length;
+    };
+    /** 그 글의 획이 배경보다 얼마나 어두운가. 0이면 안 보이고, 클수록 또렷하다. */
+    const vis = (pick, idx) => {
+      const a = mean(pick, idx), b = mean(pick, plain);
+      return a === null || b === null ? null : b - a;
+    };
+    const pA = i => A[i], pB = i => B[i], pAvg = i => (A[i] + B[i]) / 2;
+
+    let maxErr = 0;
+    for (let y = y0; y < y1; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const e = Math.abs((A[i] + B[i]) / 2 - base[i]);
+      if (e > maxErr) maxErr = e;
+    }
+
+    const dpr = window.devicePixelRatio || 1;
+    const S = Math.round(70 * dpr), pad = Math.round(22 * dpr);
+    const at = (img, x, y) => img[((y * w + x) * 4)];
+    const my = pad + (S >> 1);
+    const mk = x => ({ a: at(A, x, my), b: at(B, x, my) });
+
+    return {
+      w, h, maxErr,
+      overlap: realOnly.length / (realOnly.length + decoyOnly.length + 1),
+      realInA: vis(pA, realOnly),       // A장만 잡은 카메라에 보이는 진짜 글
+      realInB: vis(pB, realOnly),       // B장만 잡은 카메라에 보이는 진짜 글
+      realInAvg: vis(pAvg, realOnly),   // 사람이 보는 진짜 글 (높아야 성공)
+      decoyInA: dec ? vis(pA, decoyOnly) : null,
+      decoyInB: dec ? vis(pB, decoyOnly) : null,
+      markerAlt: mk(w - S - pad + (S >> 1)),
+      markerRef: mk(w - 2 * S - pad * 2 + (S >> 1)),
+    };
+  },
+};
+
+setMode("decoy");
+loadQ(0);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
