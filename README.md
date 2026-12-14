@@ -7,6 +7,8 @@
 - 사진 한 장: 글자 안쪽과 바깥쪽의 점 분포가 같아서 노이즈로만 보입니다.
 - 나머지 문제 본문은 평범한 글자 그대로입니다.
 
+**웹 데모:** https://minemanemone.github.io/exam-shield/ (설치 없이 브라우저에서 [예시 시험 화면](https://minemanemone.github.io/exam-shield/web/demo_exam.html)을 보거나 [내 문제지로 해 보기](https://minemanemone.github.io/exam-shield/web/editor.html))
+
 > **모든 효과 수치는 시뮬레이션 결과입니다.** 실제 AI 안경과 ChatGPT/Gemini/Meta AI로는 시험하지 않았습니다. 아래 [한계](#한계)를 꼭 읽어 주세요.
 
 ## 빠른 시작

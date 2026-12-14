@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exam Shield — 움직이는 점 글자 시험지</title>
+<style>
+  :root { --ink: #1d1d1f; --muted: #5b5b61; --line: #d9d9de; --accent: #1f5fbf; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #f4f4f6; color: var(--ink); line-height: 1.7;
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 24px 64px; }
+  h1 { font-size: 1.9rem; margin: 0 0 8px; }
+  .lead { color: var(--muted); font-size: 1.05rem; margin: 0 0 32px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 32px; }
+  a.card {
+    display: block; padding: 20px 22px; background: #fff; border: 1px solid var(--line); border-radius: 10px;
+    color: inherit; text-decoration: none; transition: border-color .15s, box-shadow .15s;
+  }
+  a.card:hover, a.card:focus { border-color: var(--accent); box-shadow: 0 2px 10px rgba(31,95,191,.12); outline: none; }
+  a.card b { display: block; font-size: 1.1rem; color: var(--accent); margin-bottom: 4px; }
+  a.card span { color: var(--muted); font-size: .95rem; }
+  h2 { font-size: 1.15rem; margin: 32px 0 8px; }
+  ol, ul { padding-left: 22px; }
+  .warn { background: #fff6e5; color: #7a4a00; border-radius: 8px; padding: 14px 18px; }
+  footer { margin-top: 40px; color: var(--muted); font-size: .9rem; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Exam Shield</h1>
+  <p class="lead">시험지의 핵심 숫자·글자만 <b>움직이는 점으로 된 글자</b>로 바꿉니다. 사람 눈에는 점이 흐르는 모양으로 글자가 보이지만, 사진 한 장에는 노이즈만 찍힙니다.</p>
+
+  <div class="cards">
+    <a class="card" href="web/demo_exam.html">
+      <b>예시 시험 화면 보기 →</b>
+      <span>변환이 끝난 시험지 예시. 오른쪽 값 창에서 점이 아래로 흐르는 부분을 읽어 보세요.</span>
+    </a>
+    <a class="card" href="web/editor.html">
+      <b>내 문제지로 해 보기 →</b>
+      <span>PDF·Word 문제지를 열고, 가릴 값을 드래그한 뒤 "시험 화면 미리보기"를 누르세요.</span>
+    </a>
+  </div>
+
+  <h2>사용법</h2>
+  <ol>
+    <li><a href="web/editor.html">편집기</a>에서 문제지(PDF 또는 .docx)를 엽니다.</li>
+    <li>가릴 숫자/글자(0-9, A-F, 최대 3글자)를 사각형으로 드래그합니다.</li>
+    <li><b>시험 화면 미리보기</b>를 누르면 값이 지워지고 ㉠ 표시와 움직이는 값 창으로 바뀐 화면이 열립니다.</li>
+  </ol>
+  <p>파일은 여러분의 브라우저 안에서만 처리되며 어디에도 올라가지 않습니다.</p>
+
+  <h2>알아 둘 점</h2>
+  <div class="warn">
+    <ul style="margin:0">
+      <li>효과 수치는 모두 <b>시뮬레이션</b> 결과입니다. 실제 AI 안경과 AI 서비스로는 시험하지 않았습니다.</li>
+      <li>기본 설정(정지 배경)은 짧은 노출의 사진 한 장은 막지만, 긴 노출 사진이나 여러 장을 평균·차분하는 분석에는 새어 나갑니다. 영상을 움직임 분석하면 읽힙니다.</li>
+      <li>문제 본문은 평문 그대로입니다. 운영 대책(안경 착용 금지 등)과 함께 써야 합니다.</li>
+    </ul>
+  </div>
+  <p>자세한 결과표와 한계: <a href="https://github.com/minemanemone/exam-shield/tree/motion-kinematogram#공격-시뮬레이션">README</a></p>
+
+  <footer>C++ 기말 프로젝트 · 소스: <a href="https://github.com/minemanemone/exam-shield/tree/motion-kinematogram">github.com/minemanemone/exam-shield</a></footer>
+</main>
+</body>
+</html>
