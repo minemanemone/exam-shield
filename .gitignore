@@ -1,0 +1,10 @@
+# 빌드 결과
+*.exe
+*.o
+exam_guard
+tests/run_tests
+tests/tmp/
+
+# 생성물 (out/ 에는 정답표와 글자 마스크가 들어감)
+out/
+*.log

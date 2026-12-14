@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시험지 보호 편집기</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<style>
+  :root {
+    --ink: #1d1d1f; --muted: #5b5b61; --line: #d9d9de; --paper: #fff; --bg: #eef0f3;
+    --accent: #1f5fbf; --accent-soft: rgba(31, 95, 191, .14); --warn: #9a5b00; --warn-bg: #fff6e5; --err: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; display: flex; flex-direction: column; color: var(--ink); background: var(--bg);
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; font-size: 14px;
+  }
+  header {
+    display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
+    padding: 10px 16px; background: var(--paper); border-bottom: 1px solid var(--line);
+  }
+  header h1 { font-size: 1.1rem; margin: 0 8px 0 0; }
+  .badge { padding: 2px 8px; border-radius: 10px; background: #e8e8ec; color: var(--muted); font-size: .85rem; }
+  .badge.on { background: var(--accent-soft); color: var(--accent); }
+  label.inline { display: inline-flex; gap: 6px; align-items: center; }
+  button, select, input[type=text] {
+    font: inherit; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink);
+  }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .main { flex: 1; display: flex; min-height: 0; }
+  #viewer { flex: 1; overflow: auto; padding: 24px; position: relative; }
+  #drop {
+    max-width: 560px; margin: 60px auto; padding: 40px; text-align: center; color: var(--muted);
+    border: 2px dashed #b9bcc4; border-radius: 12px; background: var(--paper);
+  }
+  #drop.over { border-color: var(--accent); color: var(--accent); }
+  .page {
+    position: relative; margin: 0 auto 24px; background: var(--paper);
+    box-shadow: 0 1px 4px rgba(0,0,0,.15); user-select: none;
+  }
+  .page canvas.render { display: block; }
+  .page .docx { width: 800px; padding: 48px 56px; line-height: 1.7; font-size: 15px; }
+  .page .docx img { max-width: 100%; }
+  .page .docx table { border-collapse: collapse; }
+  .page .docx td, .page .docx th { border: 1px solid #ccc; padding: 4px 8px; }
+  .overlay { position: absolute; inset: 0; cursor: crosshair; }
+  .drag { position: absolute; border: 1.5px dashed var(--accent); background: var(--accent-soft); pointer-events: none; }
+  .selbox { position: absolute; border: 2px solid var(--accent); background: rgba(255,255,255,.55); pointer-events: none; }
+  .selbox.active { box-shadow: 0 0 0 3px rgba(31,95,191,.35); }
+  .selbox span {
+    position: absolute; left: -2px; top: -22px; background: var(--accent); color: #fff;
+    font-size: 12px; padding: 1px 6px; border-radius: 4px 4px 4px 0; white-space: nowrap;
+  }
+  .pageno { position: absolute; right: 8px; bottom: -20px; color: var(--muted); font-size: 12px; }
+  aside {
+    width: 380px; flex: 0 0 380px; overflow: auto; background: var(--paper); border-left: 1px solid var(--line); padding: 14px 16px;
+  }
+  aside h2 { font-size: .95rem; margin: 18px 0 8px; }
+  aside h2:first-child { margin-top: 0; }
+  .help { color: var(--muted); line-height: 1.6; margin: 0; padding-left: 18px; }
+  #manual { border: 1px solid var(--accent); border-radius: 8px; padding: 10px; background: var(--accent-soft); }
+  #manual input { width: 90px; text-transform: uppercase; }
+  #warnings { list-style: none; padding: 0; margin: 0; max-height: 150px; overflow: auto; }
+  #warnings li { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; }
+  table.sels { width: 100%; border-collapse: collapse; }
+  table.sels th, table.sels td { border-bottom: 1px solid var(--line); padding: 5px 4px; text-align: left; }
+  table.sels td.mk { font-weight: 700; color: var(--accent); font-size: 1.1rem; }
+  table.sels input { width: 56px; padding: 3px 6px; text-transform: uppercase; }
+  table.sels tr.active { background: var(--accent-soft); }
+  table.sels button { padding: 2px 6px; }
+  .empty { color: var(--muted); }
+  #previewWrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+  #preview { display: block; image-rendering: pixelated; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .note { color: var(--muted); font-size: .85rem; line-height: 1.5; margin: 8px 0 0; }
+  .note.err { color: var(--err); }
+  code { background: #f1f1f4; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>시험지 보호 편집기</h1>
+  <label class="inline"><button id="pick" class="primary">문제지 열기 (PDF/Word)</button></label>
+  <input id="file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+  <span id="kind" class="badge">파일 없음</span>
+  <label class="inline" title="텍스트: 글만 내보냄 / 페이지 이미지: 값 영역을 칠해 지운 페이지 그림으로 내보냄 (수식·그림 유지)">
+    내보내기 형식
+    <select id="mode">
+      <option value="text">텍스트 시트</option>
+      <option value="image">페이지 이미지 (레이아웃 유지)</option>
+    </select>
+  </label>
+  <label class="inline" title="값 창 바깥 점의 움직임. 결과표 참고: 정지 배경은 여러 장 평균/차분 공격에 약함">
+    배경
+    <select id="bg">
+      <option value="static">정지 (눈 편함)</option>
+      <option value="twinkle">반짝임</option>
+      <option value="opposite">반대 방향 이동</option>
+    </select>
+  </label>
+</header>
+<div class="main">
+  <div id="viewer">
+    <div id="drop">PDF 또는 Word(.docx) 문제지를 여기에 끌어 놓거나 <b>문제지 열기</b>를 누르세요.</div>
+  </div>
+  <aside>
+    <h2>사용법</h2>
+    <ol class="help">
+      <li>보호할 숫자/글자를 <b>사각형으로 드래그</b>합니다 (캡처 도구처럼).</li>
+      <li>0-9, A-F, 최대 3글자만 보호됩니다. 그 밖은 경고 후 평문으로 둡니다.</li>
+      <li>스캔본처럼 글자가 없는 곳은 영역을 그린 뒤 값을 직접 입력합니다.</li>
+      <li><b>시트 내보내기</b> 후 <code>exam_guard convert 시트파일</code> 로 <code>out/exam.html</code> 을 만듭니다.</li>
+    </ol>
+
+    <div id="manual" hidden>
+      <h2>값 직접 입력</h2>
+      <p class="note" style="margin-top:0">이 영역에는 글자 정보가 없습니다 (스캔본/그림). 영역 안의 값을 입력하세요. 내보낼 때 이 영역은 페이지 그림에서 칠해 지워집니다.</p>
+      <div class="row">
+        <input id="manualValue" type="text" maxlength="3" placeholder="예: 7A">
+        <button id="manualOk" class="primary">추가</button>
+        <button id="manualCancel">취소</button>
+      </div>
+    </div>
+
+    <h2>경고</h2>
+    <ul id="warnings"><li class="empty" style="background:none;color:var(--muted);padding:0">없음</li></ul>
+
+    <h2>보호할 값 <span id="count" class="badge">0</span></h2>
+    <table class="sels">
+      <thead><tr><th>표시</th><th>값</th><th>미끼</th><th>쪽</th><th></th></tr></thead>
+      <tbody id="selRows"><tr><td colspan="5" class="empty">아직 없음</td></tr></tbody>
+    </table>
+    <p class="note">미끼 값은 공격 시뮬레이션의 후보로 쓰입니다. 시험 화면에는 넣지 않습니다.</p>
+
+    <h2>값 창 미리보기</h2>
+    <div id="previewWrap"><canvas id="preview" width="2" height="2"></canvas></div>
+    <p class="note" id="previewNote">값을 누르면 시험 화면과 같은 움직이는 점으로 보여 줍니다.</p>
+
+    <h2>내보내기</h2>
+    <div class="row">
+      <button id="previewExam" class="primary" disabled>시험 화면 미리보기 ↗</button>
+    </div>
+    <p class="note">새 창에 변환된 시험 화면을 띄웁니다 (선택한 값은 지워지고 ㉠ 표시와 값 창으로 바뀜). 정식 변환과 원문 삭제 검사는 아래 시트를 <code>exam_guard convert</code> 로.</p>
+    <div class="row">
+      <button id="exportSheet" class="primary" disabled>시트 내보내기 (.txt)</button>
+      <button id="exportJson" disabled>선택 정보 (.json)</button>
+    </div>
+    <p class="note">두 파일 모두 <b>정답(원래 값)</b>이 들어 있습니다. 시험 기기에는 변환된 <code>exam.html</code> 만 옮기세요.</p>
+    <p class="note" id="libNote"></p>
+  </aside>
+</div>
+
+<script>
+"use strict";
+(function () {
+  // ------------------------------------------------------------ 공통
+  const $ = id => document.getElementById(id);
+  const MAX_CHARS = 3;
+  const VALID = /^[0-9A-F]{1,3}$/;
+  const CFG = { speed: 40, block: 2, texAmp: 0.30, scale: 16, margin: 24, maxChars: MAX_CHARS, background: "static" };
+
+  const state = { kind: null, name: "", pages: [], sels: [], active: null, pending: null, nextId: 1 };
+
+  if (!window.pdfjsLib || !window.mammoth) {
+    $("libNote").className = "note err";
+    $("libNote").textContent = "PDF/Word 읽기 라이브러리(cdnjs)를 불러오지 못했습니다. 인터넷 연결을 확인하세요." +
+      (!window.pdfjsLib ? " [pdf.js 없음]" : "") + (!window.mammoth ? " [mammoth.js 없음]" : "");
+  } else {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  }
+
+  function markerName(i) {
+    const base = i % 28;
+    const cp = base < 14 ? 0x3260 + base : 0x326E + base - 14;
+    return String.fromCharCode(cp) + "'".repeat(Math.floor(i / 28));
+  }
+  function randomFake(real) {
+    const digits = /^[0-9]+$/.test(real);
+    const pool = digits ? "0123456789" : "0123456789ABCDEF";
+    for (let t = 0; t < 100; t++) {
+      let s = "";
+      for (let i = 0; i < real.length; i++) s += pool[Math.floor(Math.random() * pool.length)];
+      if (s !== real) return s;
+    }
+    return real === "0" ? "1" : "0";
+  }
+
+  const warnList = [];
+  function warn(msg) {
+    warnList.unshift(msg);
+    if (warnList.length > 30) warnList.pop();
+    const ul = $("warnings");
+    ul.textContent = "";
+    for (const w of warnList) {
+      const li = document.createElement("li");
+      li.textContent = w;
+      ul.appendChild(li);
+    }
+  }
+
+  // ------------------------------------------------------------ 파일 열기
+  $("pick").onclick = () => $("file").click();
+  $("file").onchange = e => { if (e.target.files[0]) openFile(e.target.files[0]); e.target.value = ""; };
+  const viewer = $("viewer");
+  viewer.addEventListener("dragover", e => { e.preventDefault(); const d = $("drop"); if (d) d.classList.add("over"); });
+  viewer.addEventListener("dragleave", () => { const d = $("drop"); if (d) d.classList.remove("over"); });
+  viewer.addEventListener("drop", e => {
+    e.preventDefault();
+    if (e.dataTransfer.files[0]) openFile(e.dataTransfer.files[0]);
+  });
+  $("bg").onchange = () => {
+    CFG.background = $("bg").value;
+    const s = state.sels.find(x => x.id === state.active);
+    if (s) showPreview(s.value);
+  };
+  $("mode").onchange = () => {
+    // 텍스트 시트로 바꾸면 글자 정보 없이 직접 입력한 값(그림 속 값)은 내보낼 수 없다
+    const lost = state.sels.filter(s => s.manual && !exportsAsImage(state.pages[s.page]));
+    if (lost.length) {
+      if (!confirm(`직접 입력한 값 ${lost.length}개는 텍스트 시트로 내보낼 수 없어 지워집니다. 계속할까요?`)) {
+        $("mode").value = "image";
+        return;
+      }
+      state.sels = state.sels.filter(s => !lost.includes(s));
+      warn(`직접 입력한 값 ${lost.length}개를 지웠습니다 (텍스트 시트에는 그림이 들어가지 않음).`);
+    }
+    renderSelections();
+  };
+
+  async function openFile(file) {
+    const name = file.name.toLowerCase();
+    if (state.sels.length && !confirm("새 파일을 열면 지금 선택한 값이 모두 사라집니다. 계속할까요?")) return;
+    state.pages = []; state.sels = []; state.active = null; state.pending = null; state.nextId = 1;
+    warnList.length = 0; $("warnings").textContent = "";
+    viewer.textContent = "";
+    state.name = file.name.replace(/\.[^.]+$/, "");
+    const buf = await file.arrayBuffer();
+    try {
+      if (name.endsWith(".pdf")) await loadPdf(buf);
+      else if (name.endsWith(".docx")) await loadDocx(buf);
+      else { warn("PDF 또는 .docx 파일만 열 수 있습니다 (.doc 은 Word에서 .docx 로 저장하세요)."); return; }
+    } catch (err) {
+      warn("파일을 읽지 못했습니다: " + err.message);
+      return;
+    }
+    renderSelections();
+  }
+
+  // ------------------------------------------------------------ PDF
+  async function loadPdf(buf) {
+    if (!window.pdfjsLib) throw new Error("pdf.js 가 없습니다");
+    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    state.kind = "pdf";
+    $("mode").disabled = false;
+    let scannedPages = 0;
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page = await pdf.getPage(p);
+      const base = page.getViewport({ scale: 1 });
+      const scale = Math.min(2, Math.max(1, 900 / base.width));
+      const vp = page.getViewport({ scale });
+      const dpr = window.devicePixelRatio || 1;
+      const el = document.createElement("div");
+      el.className = "page";
+      el.style.width = vp.width + "px";
+      el.style.height = vp.height + "px";
+      const canvas = document.createElement("canvas");
+      canvas.className = "render";
+      canvas.width = Math.floor(vp.width * dpr);
+      canvas.height = Math.floor(vp.height * dpr);
+      canvas.style.width = vp.width + "px";
+      canvas.style.height = vp.height + "px";
+      el.appendChild(canvas);
+      viewer.appendChild(el);
+      await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
+
+      // 텍스트 레이어: 글자마다 위치를 계산 (드래그 사각형과 비교)
+      const tc = await page.getTextContent();
+      const chars = [];
+      let lastBase = null, lastH = 0;
+      for (const it of tc.items) {
+        if (typeof it.str !== "string") continue;
+        const tx = pdfjsLib.Util.transform(vp.transform, it.transform);
+        const h = Math.hypot(tx[2], tx[3]) || 10;
+        const x = tx[4], baseY = tx[5];
+        const str = Array.from(it.str);
+        if (str.length) {
+          if (lastBase !== null && Math.abs(baseY - lastBase) > 0.6 * Math.max(h, lastH) &&
+              chars.length && chars[chars.length - 1].ch !== "\n") chars.push({ ch: "\n", w: 0 });
+          const w = (it.width || 0) * scale;
+          const cw = w / str.length;
+          str.forEach((ch, i) => chars.push({ ch, x: x + cw * i, y: baseY - h, w: cw, h: h * 1.25 }));
+          lastBase = baseY; lastH = h;
+        }
+        if (it.hasEOL && chars.length && chars[chars.length - 1].ch !== "\n") chars.push({ ch: "\n", w: 0 });
+      }
+      const scanned = !chars.some(c => c.w > 0 && /\S/.test(c.ch));
+      if (scanned) scannedPages++;
+      addPage({ el, canvas, chars, scanned, cssW: vp.width, cssH: vp.height });
+    }
+    $("kind").textContent = scannedPages === pdf.numPages ? "PDF · 스캔본 (영역+값 입력)" :
+      scannedPages ? `PDF · ${scannedPages}쪽은 스캔본` : "PDF · 텍스트 있음";
+    $("kind").className = "badge on";
+    if (scannedPages) warn(`글자 정보가 없는 쪽이 ${scannedPages}개 있습니다. 그 쪽은 영역을 그리고 값을 직접 입력하며, 페이지 이미지로 내보냅니다.`);
+  }
+
+  // ------------------------------------------------------------ Word (.docx)
+  async function loadDocx(buf) {
+    if (!window.mammoth) throw new Error("mammoth.js 가 없습니다");
+    const res = await mammoth.convertToHtml({ arrayBuffer: buf });
+    state.kind = "docx";
+    $("mode").value = "text";
+    $("mode").disabled = true;
+    const el = document.createElement("div");
+    el.className = "page";
+    const root = document.createElement("div");
+    root.className = "docx";
+    root.innerHTML = res.value;  // mammoth 가 만든 HTML (사용자 자신의 파일)
+    root.querySelectorAll("a").forEach(a => a.removeAttribute("href"));
+    root.querySelectorAll("script").forEach(s => s.remove());
+    el.appendChild(root);
+    viewer.appendChild(el);
+    const pg = addPage({ el, root, chars: [], scanned: false });
+    pg.chars = docxChars(root);
+    const imgs = root.querySelectorAll("img").length;
+    if (imgs) warn(`Word 안의 그림 ${imgs}개는 텍스트 시트에 들어가지 않습니다. 그림 속 값은 보호할 수 없습니다.`);
+    $("kind").textContent = "Word (.docx)";
+    $("kind").className = "badge on";
+  }
+
+  function docxChars(root) {
+    const BLOCK = new Set(["P", "H1", "H2", "H3", "H4", "H5", "H6", "LI", "TR", "TABLE", "UL", "OL", "BLOCKQUOTE", "PRE", "DIV"]);
+    const chars = [];
+    const nl = () => { if (chars.length && chars[chars.length - 1].ch !== "\n") chars.push({ ch: "\n", w: 0 }); };
+    (function walk(node) {
+      if (node.nodeType === 3) {
+        const t = node.nodeValue;
+        for (let i = 0; i < t.length; i++) chars.push({ ch: t[i] === "\n" ? " " : t[i], node, i, w: 0 });
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      if (node.tagName === "BR") { chars.push({ ch: "\n", w: 0 }); return; }
+      if (node.tagName === "IMG") { chars.push({ ch: "[그림]", w: 0 }); return; }
+      for (const c of node.childNodes) walk(c);
+      if (node.tagName === "TD" || node.tagName === "TH") chars.push({ ch: "\t", w: 0 });
+      if (BLOCK.has(node.tagName)) nl();
+    })(root);
+    return chars;
+  }
+  // Word 글자 위치는 화면 배치에 따라 바뀌므로 드래그할 때마다 다시 잰다
+  function measureDocx(page) {
+    const base = page.el.getBoundingClientRect();
+    const r = document.createRange();
+    for (const c of page.chars) {
+      if (!c.node) continue;
+      r.setStart(c.node, c.i); r.setEnd(c.node, c.i + 1);
+      const b = r.getBoundingClientRect();
+      c.x = b.left - base.left; c.y = b.top - base.top; c.w = b.width; c.h = b.height;
+    }
+  }
+
+  // ------------------------------------------------------------ 페이지와 드래그
+  function addPage(pg) {
+    pg.index = state.pages.length;
+    const ov = document.createElement("div");
+    ov.className = "overlay";
+    pg.el.appendChild(ov);
+    pg.overlay = ov;
+    const no = document.createElement("div");
+    no.className = "pageno";
+    no.textContent = (pg.index + 1) + "쪽";
+    pg.el.appendChild(no);
+    state.pages.push(pg);
+
+    let start = null, box = null;
+    const pos = e => { const r = ov.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    ov.addEventListener("pointerdown", e => {
+      if (e.button !== 0) return;
+      start = pos(e);
+      box = document.createElement("div");
+      box.className = "drag";
+      ov.appendChild(box);
+      ov.setPointerCapture(e.pointerId);
+    });
+    ov.addEventListener("pointermove", e => {
+      if (!start) return;
+      const p = pos(e);
+      Object.assign(box.style, {
+        left: Math.min(start.x, p.x) + "px", top: Math.min(start.y, p.y) + "px",
+        width: Math.abs(p.x - start.x) + "px", height: Math.abs(p.y - start.y) + "px",
+      });
+    });
+    ov.addEventListener("pointerup", e => {
+      if (!start) return;
+      const p = pos(e);
+      const rect = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
+      start = null; box.remove(); box = null;
+      if (rect.w < 4 && rect.h < 4) { clickAt(pg, rect.x, rect.y); return; }
+      selectRect(pg, rect);
+    });
+    return pg;
+  }
+
+  function clickAt(pg, x, y) {
+    const hit = state.sels.find(s => s.page === pg.index && x >= s.rect.x && x <= s.rect.x + s.rect.w && y >= s.rect.y && y <= s.rect.y + s.rect.h);
+    if (hit) setActive(hit.id);
+  }
+
+  function exportsAsImage(pg) { return state.kind === "pdf" && ($("mode").value === "image" || pg.scanned); }
+
+  function selectRect(pg, rect) {
+    if (state.kind === "docx") measureDocx(pg);
+    const inRect = c => c.w > 0 && c.x + c.w / 2 >= rect.x && c.x + c.w / 2 <= rect.x + rect.w &&
+                        c.y + c.h / 2 >= rect.y && c.y + c.h / 2 <= rect.y + rect.h;
+    const hits = [];
+    pg.chars.forEach((c, i) => { if (inRect(c) && /\S/.test(c.ch)) hits.push(i); });
+
+    if (!hits.length) {
+      if (state.kind === "pdf") { askManual(pg, rect); return; }
+      warn("이 영역에는 글자가 없습니다.");
+      return;
+    }
+    const lo = hits[0], hi = hits[hits.length - 1];
+    const set = new Set(hits);
+    let value = "";
+    for (let i = lo; i <= hi; i++) {
+      const ch = pg.chars[i].ch;
+      if (ch === "\n") { warn("한 줄 안의 값만 선택할 수 있습니다."); return; }
+      if (!set.has(i) && /\S/.test(ch)) { warn("떨어져 있는 글자가 섞였습니다. 이어진 글자만 선택하세요."); return; }
+      if (/\S/.test(ch)) value += ch;
+    }
+    const overlap = state.sels.find(s => s.page === pg.index && s.start !== undefined && !(hi < s.start || lo > s.end));
+    if (overlap) { warn(`이미 선택한 ${overlap.marker} 와 겹칩니다.`); return; }
+    const up = value.toUpperCase();
+    if (!VALID.test(up)) {
+      warn(`'${value}' 는 보호할 수 없습니다 (0-9, A-F, 최대 ${MAX_CHARS}글자). 평문으로 둡니다.`);
+      return;
+    }
+    if (up !== value) warn(`'${value}' 를 대문자 '${up}' 로 보여 줍니다.`);
+    // 칠해 지울 영역: 드래그 사각형 ∪ 글자 상자
+    let x0 = rect.x, y0 = rect.y, x1 = rect.x + rect.w, y1 = rect.y + rect.h;
+    for (let i = lo; i <= hi; i++) {
+      const c = pg.chars[i];
+      if (c.w <= 0) continue;
+      x0 = Math.min(x0, c.x); y0 = Math.min(y0, c.y); x1 = Math.max(x1, c.x + c.w); y1 = Math.max(y1, c.y + c.h);
+    }
+    addSelection({ page: pg.index, start: lo, end: hi, value: up, rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } });
+  }
+
+  function askManual(pg, rect) {
+    if (!exportsAsImage(pg)) {
+      warn("이 영역에는 글자가 없습니다. 그림 속 값을 보호하려면 내보내기 형식을 '페이지 이미지'로 바꾸세요.");
+      return;
+    }
+    state.pending = { page: pg.index, rect };
+    $("manual").hidden = false;
+    $("manualValue").value = "";
+    $("manualValue").focus();
+    renderSelections();
+  }
+  $("manualOk").onclick = () => {
+    const v = $("manualValue").value.trim().toUpperCase();
+    if (!VALID.test(v)) { warn(`'${v}' 는 보호할 수 없습니다 (0-9, A-F, 최대 ${MAX_CHARS}글자).`); return; }
+    const p = state.pending;
+    state.pending = null;
+    $("manual").hidden = true;
+    if (p) addSelection({ page: p.page, manual: true, value: v, rect: p.rect });
+  };
+  $("manualCancel").onclick = () => { state.pending = null; $("manual").hidden = true; renderSelections(); };
+  $("manualValue").addEventListener("keydown", e => { if (e.key === "Enter") $("manualOk").click(); if (e.key === "Escape") $("manualCancel").click(); });
+
+  function addSelection(s) {
+    s.id = state.nextId++;
+    s.fake = randomFake(s.value);
+    state.sels.push(s);
+    setActive(s.id);
+  }
+  function setActive(id) {
+    state.active = id;
+    renderSelections();
+    const s = state.sels.find(x => x.id === id);
+    if (s) showPreview(s.value);
+  }
+
+  // 내보내는 순서 = 표시 번호 순서 (C++ 변환기가 나오는 순서대로 ㉠㉡… 을 붙인다)
+  function ordered() {
+    const key = s => {
+      const pg = state.pages[s.page];
+      if (!exportsAsImage(pg)) return s.start;
+      return Math.round(s.rect.y / 8) * 1e6 + s.rect.x;
+    };
+    return state.sels.slice().sort((a, b) => a.page - b.page || key(a) - key(b));
+  }
+
+  function renderSelections() {
+    const list = ordered();
+    list.forEach((s, i) => { s.marker = markerName(i); });
+    // 페이지 위 상자
+    for (const pg of state.pages) pg.overlay.querySelectorAll(".selbox").forEach(b => b.remove());
+    for (const s of list) {
+      const b = document.createElement("div");
+      b.className = "selbox" + (s.id === state.active ? " active" : "");
+      Object.assign(b.style, { left: s.rect.x - 2 + "px", top: s.rect.y - 2 + "px", width: s.rect.w + 4 + "px", height: s.rect.h + 4 + "px" });
+      const lab = document.createElement("span");
+      lab.textContent = `${s.marker} ${s.value}`;
+      b.appendChild(lab);
+      state.pages[s.page].overlay.appendChild(b);
+    }
+    // 목록
+    const tb = $("selRows");
+    tb.textContent = "";
+    if (!list.length) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = '<td colspan="5" class="empty">아직 없음</td>';
+      tb.appendChild(tr);
+    }
+    for (const s of list) {
+      const tr = document.createElement("tr");
+      if (s.id === state.active) tr.className = "active";
+      const td = t => { const c = document.createElement("td"); if (t !== undefined) c.textContent = t; tr.appendChild(c); return c; };
+      td(s.marker).className = "mk";
+      const v = td(s.value);
+      v.style.cursor = "pointer";
+      v.title = "미리보기";
+      v.onclick = () => setActive(s.id);
+      const fi = document.createElement("input");
+      fi.type = "text"; fi.maxLength = s.value.length; fi.value = s.fake;
+      fi.onchange = () => {
+        const f = fi.value.trim().toUpperCase();
+        if (!VALID.test(f) || f.length !== s.value.length || f === s.value) {
+          warn("미끼는 원래 값과 길이가 같고 값이 달라야 합니다 (0-9, A-F).");
+          fi.value = s.fake;
+        } else s.fake = f;
+      };
+      td().appendChild(fi);
+      td((s.page + 1) + (s.manual ? "*" : ""));
+      const del = document.createElement("button");
+      del.textContent = "삭제";
+      del.onclick = () => { state.sels = state.sels.filter(x => x.id !== s.id); if (state.active === s.id) state.active = null; renderSelections(); };
+      td().appendChild(del);
+      tb.appendChild(tr);
+    }
+    $("count").textContent = list.length;
+    $("exportSheet").disabled = !state.pages.length;
+    $("previewExam").disabled = !state.pages.length;
+    $("exportJson").disabled = !list.length;
+  }
+
+  // ------------------------------------------------------------ 내보내기
+  function escapePlain(t) { return t.replace(/\{\{/g, "{ {"); }
+
+  function pageText(pg, sels) {
+    const byStart = new Map(sels.map(s => [s.start, s]));
+    let out = "", plain = "";
+    const flushPlain = () => { out += escapePlain(plain); plain = ""; };
+    for (let i = 0; i < pg.chars.length; i++) {
+      const s = byStart.get(i);
+      if (s) { flushPlain(); out += `{{${s.value}|${s.fake}}}`; i = s.end; continue; }
+      plain += pg.chars[i].ch;
+    }
+    flushPlain();
+    return out.split("\n").map(l => (l.startsWith("@") ? "@" + l : l)).join("\n");
+  }
+
+  function redactedImage(pg, sels) {
+    const src = pg.canvas;
+    const c = document.createElement("canvas");
+    c.width = src.width; c.height = src.height;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(src, 0, 0);
+    const k = src.width / pg.cssW;
+    for (const s of sels) {
+      const pad = 3;
+      const x = (s.rect.x - pad) * k, y = (s.rect.y - pad) * k, w = (s.rect.w + 2 * pad) * k, h = (s.rect.h + 2 * pad) * k;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = "#1f5fbf";
+      ctx.lineWidth = Math.max(1, k);
+      ctx.strokeRect(x, y, w, h);
+      ctx.fillStyle = "#1f5fbf";
+      const fs = Math.max(10 * k, Math.min(h * 0.85, w * 0.9));
+      ctx.font = `bold ${fs}px "Malgun Gothic", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(s.marker, x + w / 2, y + h / 2);
+    }
+    return c.toDataURL("image/png");
+  }
+
+  function buildSheet() {
+    const list = ordered();
+    list.forEach((s, i) => { s.marker = markerName(i); });
+    const lines = [];
+    lines.push("@title " + state.name.replace(/\{\{/g, "{ {"));
+    lines.push("@# editor.html 에서 내보냄 " + new Date().toLocaleString() + " — 원래 값이 들어 있으니 시험 기기에 두지 마세요");
+    state.pages.forEach(pg => {
+      const sels = list.filter(s => s.page === pg.index);
+      lines.push(`@# ---- ${pg.index + 1}쪽 ----`);
+      if (exportsAsImage(pg)) {
+        lines.push("@image " + redactedImage(pg, sels));
+        if (sels.length) lines.push("@keys " + sels.map(s => `{{${s.value}|${s.fake}}}`).join(" "));
+      } else {
+        lines.push(pageText(pg, sels));
+      }
+    });
+    return lines.join("\n") + "\n";
+  }
+
+  function download(name, text, type) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  $("exportSheet").onclick = () => {
+    if (!state.sels.length && !confirm("보호할 값이 없습니다. 그래도 내보낼까요?")) return;
+    download(state.name + "_sheet.txt", buildSheet(), "text/plain;charset=utf-8");
+  };
+  $("exportJson").onclick = () => {
+    const list = ordered();
+    const data = {
+      source: state.name, kind: state.kind, exportMode: state.kind === "pdf" ? $("mode").value : "text",
+      created: new Date().toISOString(), note: "원래 값(정답)이 들어 있음 — 시험 기기에 두지 마세요",
+      selections: list.map(s => ({ marker: s.marker, value: s.value, fake: s.fake, page: s.page + 1, manual: !!s.manual,
+        rect: { x: Math.round(s.rect.x), y: Math.round(s.rect.y), w: Math.round(s.rect.w), h: Math.round(s.rect.h) } })),
+    };
+    download(state.name + "_selections_정답포함.json", JSON.stringify(data, null, 2), "application/json");
+  };
+
+  // ------------------------------------------------------------ 시험 화면 미리보기 (exam.html 새 창)
+  function xorshift(s) {
+    s = (s ^ (s << 13)) >>> 0; s = (s ^ (s >>> 17)) >>> 0; s = (s ^ (s << 5)) >>> 0; return s;
+  }
+  // sheet.h encodeMask 와 같은 부호화 (g..v 글자)
+  function encodeMask(bits, nonce) {
+    let s = (nonce | 1) >>> 0, out = "", nib = 0, n = 0;
+    for (let i = 0; i < bits.length; i++) {
+      s = xorshift(s);
+      nib = (nib << 1) | (bits[i] ^ (s >>> 31));
+      if (++n === 4) { out += String.fromCharCode(103 + nib); nib = n = 0; }
+    }
+    if (n) out += String.fromCharCode(103 + (nib << (4 - n)));
+    return out;
+  }
+  function buildExamData() {
+    const list = ordered();
+    list.forEach((s, i) => { s.marker = markerName(i); });
+    const blocks = [];
+    state.pages.forEach(pg => {
+      const sels = list.filter(s => s.page === pg.index);
+      if (exportsAsImage(pg)) {
+        blocks.push({ type: "image", src: redactedImage(pg, sels) });
+        if (sels.length) blocks.push({ type: "keys", markers: sels.map(s => s.marker) });
+      } else {
+        // 시트와 같은 글에서 {{값|미끼}} 를 표시로 바꾼다 (원래 값은 넣지 않음)
+        const text = pageText(pg, sels).replace(/\{\{[^}]*\}\}/g, () => "\u0000");
+        let k = 0;
+        blocks.push({ type: "text", text: text.replace(/\u0000/g, () => sels[k++].marker).replace(/^@@/gm, "@") });
+      }
+    });
+    const rnd = () => (Math.random() * 0xFFFFFFFF) >>> 0;
+    const windows = list.map(s => {
+      const fb = fontBits(s.value), nonce = rnd() | 1;
+      return { marker: s.marker, fw: fb.fw, fh: fb.fh, nonce: nonce >>> 0, seed: rnd() & 0x7FFFFFFF, code: encodeMask(fb.bits, nonce) };
+    });
+    const data = { title: state.name, config: Object.assign({}, CFG), blocks, windows };
+    // 원문 삭제 확인: 선택한 값이 본문 글자에 남았는지 (글자 경계 기준)
+    const texts = blocks.filter(b => b.type === "text").map(b => b.text).join("\n").toUpperCase();
+    for (const s of list) {
+      if (s.manual || exportsAsImage(state.pages[s.page])) continue;
+      const re = new RegExp("(^|[^0-9A-Z])" + s.value + "(?![0-9A-Z])", "g");
+      const before = (pageText(state.pages[s.page], []).toUpperCase().match(re) || []).length;
+      const after = (texts.match(re) || []).length;
+      if (after >= before) warn(`확인 필요: ${s.marker} 값 ${s.value} 가 본문에 아직 ${after}번 있습니다 (보호 안 된 같은 값일 수 있음).`);
+    }
+    return data;
+  }
+  let examWin = null, examData = null;
+  window.addEventListener("message", e => {
+    if (e.source === examWin && e.data && e.data.type === "exam-ready" && examData)
+      examWin.postMessage({ type: "exam-data", data: examData }, "*");
+  });
+  $("previewExam").onclick = () => {
+    examData = buildExamData();
+    examWin = window.open("exam.html", "_blank");
+    if (!examWin) warn("팝업이 막혔습니다. 브라우저에서 이 페이지의 팝업을 허용하세요.");
+  };
+
+  // ------------------------------------------------------------ 미리보기 (exam.html 과 같은 엔진)
+  const FONT = {
+    "0": [14,17,19,21,25,17,14], "1": [4,12,4,4,4,4,14], "2": [14,17,1,2,4,8,31], "3": [31,2,4,2,1,17,14],
+    "4": [2,6,10,18,31,2,2], "5": [31,16,30,1,1,17,14], "6": [6,8,16,30,17,17,14], "7": [31,1,2,4,8,8,8],
+    "8": [14,17,17,14,17,17,14], "9": [14,17,17,15,1,2,12], "A": [14,17,17,31,17,17,17], "B": [30,17,17,30,17,17,30],
+    "C": [14,17,16,16,16,17,14], "D": [28,18,17,17,17,18,28], "E": [31,16,16,30,16,16,31], "F": [31,16,16,30,16,16,16],
+  };
+  function fontBits(v) {
+    const fw = 6 * v.length - 1, fh = 7, bits = new Uint8Array(fw * fh);
+    [...v].forEach((ch, i) => FONT[ch].forEach((row, y) => {
+      for (let x = 0; x < 5; x++) if ((row >> (4 - x)) & 1) bits[y * fw + i * 6 + x] = 1;
+    }));
+    return { fw, fh, bits };
+  }
+  function mix32(h) {
+    h ^= h >>> 16; h = Math.imul(h, 0x7feb352d); h ^= h >>> 15; h = Math.imul(h, 0x846ca68b); h ^= h >>> 16; return h >>> 0;
+  }
+  function hbit(seed, layer, x, y) {
+    return mix32(Math.imul(seed, 0x9E3779B1) ^ mix32(Math.imul(layer, 0x85EBCA77) ^
+      mix32(Math.imul(x, 0xC2B2AE3D) ^ mix32((y + 0x27D4EB2F) | 0)))) & 1;
+  }
+  const pv = { canvas: $("preview"), ctx: $("preview").getContext("2d"), inside: null, lastOff: null };
+  function showPreview(value) {
+    const { fw, fh, bits } = fontBits(value);
+    const dpr = window.devicePixelRatio || 1;
+    const dot = Math.max(2, Math.round(CFG.block * dpr));
+    const s = Math.round(CFG.scale / CFG.block), m = Math.round(CFG.margin / CFG.block);
+    const cols = (6 * CFG.maxChars - 1) * s + 2 * m, rows = 7 * s + 2 * m;
+    const W = cols * dot, H = rows * dot;
+    pv.canvas.width = W; pv.canvas.height = H;
+    pv.canvas.style.width = W / dpr + "px"; pv.canvas.style.height = H / dpr + "px";
+    pv.img = pv.ctx.createImageData(W, H);
+    pv.px = new Uint32Array(pv.img.data.buffer);
+    pv.dot = dot; pv.cols = cols; pv.seed = (Math.random() * 0x7fffffff) >>> 0;
+    const lo = Math.round((0.5 - CFG.texAmp) * 255), hi = Math.round((0.5 + CFG.texAmp) * 255);
+    pv.colors = [(0xFF000000 | (lo << 16) | (lo << 8) | lo) >>> 0, (0xFF000000 | (hi << 16) | (hi << 8) | hi) >>> 0];
+    const x0 = Math.floor((cols - fw * s) / 2), y0 = Math.floor((rows - fh * s) / 2);
+    pv.inside = []; pv.outside = [];
+    for (let dy = 0; dy < rows; dy++) for (let dx = 0; dx < cols; dx++) {
+      const fx = Math.floor((dx - x0) / s), fy = Math.floor((dy - y0) / s);
+      if (dx >= x0 && dy >= y0 && fx < fw && fy < fh && bits[fy * fw + fx]) pv.inside.push(dx, dy);
+      else { pv.outside.push(dx, dy); pvFill(dx, dy, hbit(pv.seed, 2, dx, dy)); }
+    }
+    pv.lastOff = null;
+    $("previewNote").textContent = `값 ${value} · 점 ${CFG.block}px(장치 픽셀 최소 2) · 속도 ${CFG.speed}px/초 · 대비 ${CFG.texAmp}`;
+  }
+  function pvFill(dx, dy, bit) {
+    const c = pv.colors[bit], d = pv.dot, W = pv.cols * d;
+    let i = dy * d * W + dx * d;
+    for (let py = 0; py < d; py++, i += W) for (let px = 0; px < d; px++) pv.px[i + px] = c;
+  }
+  function tick(now) {
+    if (pv.inside) {
+      const off = Math.floor((now / 1000) * CFG.speed / CFG.block);
+      if (off !== pv.lastOff) {
+        pv.lastOff = off;
+        for (let k = 0; k < pv.inside.length; k += 2) pvFill(pv.inside[k], pv.inside[k + 1], hbit(pv.seed, 1, pv.inside[k], pv.inside[k + 1] - off));
+        const out = pv.outside;
+        if (CFG.background === "twinkle") {
+          const ts = mix32(pv.seed ^ mix32((Math.imul(off, 0x9E3779B1) + 0x632BE5AB) | 0));
+          for (let k = 0; k < out.length; k += 2) pvFill(out[k], out[k + 1], hbit(ts, 2, out[k], out[k + 1]));
+        } else if (CFG.background === "opposite") {
+          for (let k = 0; k < out.length; k += 2) pvFill(out[k], out[k + 1], hbit(pv.seed, 2, out[k], out[k + 1] + off));
+        }
+        pv.ctx.putImageData(pv.img, 0, 0);
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
