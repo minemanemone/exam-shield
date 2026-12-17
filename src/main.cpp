@@ -1,4 +1,5 @@
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -11,6 +12,9 @@
 #include "Evaluator.h"
 #include "FilterPipeline.h"
 #include "Image.h"
+#include "cbt/CbtEvaluator.h"
+#include "cbt/DecoySplitter.h"
+#include "cbt/NoiseSplitter.h"
 #include "filters/GhostOverlayFilter.h"
 #include "filters/GridPatternFilter.h"
 #include "filters/IsoluminantColorFilter.h"
@@ -176,6 +180,111 @@ static void measurePhotoAccuracy() {
               << "\n[사진에서 읽은 글자]\n" << ocr;
 }
 
+// ---------- CBT 화면용 프레임 교대 ----------
+
+// 비율(1.0 = 100%)을 "87%" 형태로. 잴 수 없는 값(NaN)은 "-"
+static std::string pct(double v) {
+    if (std::isnan(v)) return "  -";
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "%3.0f%%", v * 100.0);
+    return buf;
+}
+
+static void printLeakReport(const LeakReport& r) {
+    std::cout << "  사람 눈(두 장 평균)에 보이는 진짜 글 : " << pct(r.realInHuman)
+              << "   (높을수록 좋음)\n"
+              << "  카메라 A장에 새어 나간 진짜 글       : " << pct(r.realInA)
+              << "   (낮을수록 좋음)\n"
+              << "  카메라 B장에 새어 나간 진짜 글       : " << pct(r.realInB)
+              << "   (낮을수록 좋음)\n";
+    if (r.hasDecoy)
+        std::cout << "  카메라에 보이는 가짜 글 (A / B)      : " << pct(r.decoyInA) << " / "
+                  << pct(r.decoyInB) << "\n";
+    std::cout << "  평균 오차 (0이어야 정상)             : " << r.maxAverageError << "\n";
+}
+
+static std::unique_ptr<FrameSplitter> createSplitterFromMenu() {
+    std::cout << "\n[프레임 교대 방식]\n"
+              << " 1. 가짜 글 교대 (카메라에 가짜 문제를 보여 줌)\n"
+              << " 2. 랜덤 노이즈 교대 (비교용)\n"
+              << " 0. 취소\n";
+    int choice = readInt("선택 > ", 0, 2);
+    if (choice == 0) return nullptr;
+
+    int con = readInt("  진하기(15~70, 낮을수록 카메라가 어려워지지만 눈도 흐려짐) > ",
+                      cbt::kMinContrast, cbt::kMaxContrast);
+    if (choice == 1) {
+        std::string path = readLine("  가짜 글 이미지 경로 (엔터 = samples/cbt_decoy.png) > ");
+        if (path.empty()) path = "samples/cbt_decoy.png";
+        bool tiles = readInt("  타일 섞기 (1 = 켬, 0 = 끔) > ", 0, 1) == 1;
+        return std::make_unique<DecoySplitter>(con, path, tiles);  // 파일 없으면 예외
+    }
+    int blk = readInt("  노이즈 알갱이 크기(px, 1~24) > ", 1, 24);
+    return std::make_unique<NoiseSplitter>(con, blk);
+}
+
+// 7번: 프레임 두 장을 만들어 저장하고 새는 정도를 출력
+static void makeCbtFrames(const Image& realSource) {
+    auto splitter = createSplitterFromMenu();
+    if (!splitter) return;
+
+    FramePair frames = splitter->split(realSource);
+    std::cout << "\n[" << splitter->name() << "] " << splitter->describe() << "\n";
+    printLeakReport(CbtEvaluator::measure(frames, splitter->contrast()));
+
+    // 진단 네모는 측정이 끝난 뒤에 찍어야 측정값에 섞이지 않음
+    if (!CbtEvaluator::stampMarkers(frames))
+        std::cout << "  (이미지가 작아서 진단용 네모는 생략)\n";
+
+    std::filesystem::create_directories("results");
+    const bool ok = frames.a.save("results/cbt_A.png") && frames.b.save("results/cbt_B.png") &&
+                    CbtEvaluator::average(frames.a, frames.b).save("results/cbt_human.png");
+    if (!ok) {
+        std::cout << "저장 실패: results 폴더를 확인하세요.\n";
+        return;
+    }
+    std::cout << "\n저장 완료\n"
+              << "  results/cbt_A.png      카메라가 A장을 찍었을 때\n"
+              << "  results/cbt_B.png      카메라가 B장을 찍었을 때\n"
+              << "  results/cbt_human.png  사람 눈에 보이는 화면 (두 장 평균)\n"
+              << "화면에 띄우려면 cbt/player.html 을 브라우저(Chrome)로 여세요.\n";
+}
+
+// 8번: 진하기 / 타일 / 방식별 비교표 (보고서용)
+static void printCbtComparison(const Image& realSource) {
+    std::string path = readLine("가짜 글 이미지 경로 (엔터 = samples/cbt_decoy.png) > ");
+    if (path.empty()) path = "samples/cbt_decoy.png";
+    Image decoy;
+    if (!decoy.load(path)) {
+        std::cout << "가짜 글 이미지를 열 수 없습니다: " << path << "\n";
+        return;
+    }
+
+    std::cout << "\n[1] 가짜 글 교대 — 사람 눈은 높아야 하고, 카메라 A/B는 낮아야 함\n"
+              << "진하기 | 타일 | 사람 눈 | 카메라 A / B (진짜 글) | 카메라 A / B (가짜 글)\n"
+              << std::string(76, '-') << "\n";
+    for (int con : {50, 30, 20}) {
+        for (bool tiles : {false, true}) {
+            DecoySplitter s(con, decoy, tiles);
+            LeakReport r = CbtEvaluator::measure(s.split(realSource), con);
+            std::cout << "  " << con << "   |  " << (tiles ? "켬" : "끔") << "  |  "
+                      << pct(r.realInHuman) << "   |     " << pct(r.realInA) << " / "
+                      << pct(r.realInB) << "        |     " << pct(r.decoyInA) << " / "
+                      << pct(r.decoyInB) << "\n";
+        }
+    }
+
+    std::cout << "\n[2] 랜덤 노이즈 교대 (진하기 50) — 알갱이 크기별\n"
+              << "알갱이 | 사람 눈 | 카메라 A / B (진짜 글)\n"
+              << std::string(42, '-') << "\n";
+    for (int blk : {1, 2, 4, 8, 16, 24}) {
+        NoiseSplitter s(50, blk);
+        LeakReport r = CbtEvaluator::measure(s.split(realSource), 50);
+        std::cout << "  " << (blk < 10 ? " " : "") << blk << "px |  " << pct(r.realInHuman)
+                  << "   |  " << pct(r.realInA) << " / " << pct(r.realInB) << "\n";
+    }
+}
+
 // ---------- 자기 점검 (핵심 계산이 맞는지 시작할 때 한 번 확인) ----------
 
 static void selfCheck() {
@@ -226,6 +335,34 @@ static void selfCheck() {
         std::cerr << "[점검 실패] 공백/줄바꿈이 비교에 포함됨\n";
     if (Evaluator::charAccuracy("abc", "") != 0.0 || Evaluator::charAccuracy("a", "xyz") != 0.0)
         std::cerr << "[점검 실패] 정확도가 0 아래로 내려가거나 빈 결과가 0이 아님\n";
+
+    // CBT: 흰 바탕 → 배경 160, 검정 → 160 - 진하기
+    Image bw(2, 1, 255);
+    for (int ch = 0; ch < 3; ++ch) bw.set(1, 0, ch, 0);
+    Image lv = cbt::toScreenLevels(bw, 50, 2, 1);
+    if (cbt::gray(lv, 0, 0) != 160 || cbt::gray(lv, 1, 0) != 110)
+        std::cerr << "[점검 실패] CBT 밝기 변환이 다름\n";
+
+    // CBT: 진짜 글은 왼쪽 네모, 가짜 글은 오른쪽 네모 (서로 안 겹침)
+    Image realImg(60, 30, 255), decoyImg(60, 30, 255);
+    for (int y = 10; y < 20; ++y)
+        for (int x = 5; x < 25; ++x) {
+            for (int ch = 0; ch < 3; ++ch) realImg.set(x, y, ch, 0);
+            for (int ch = 0; ch < 3; ++ch) decoyImg.set(x + 30, y, ch, 0);
+        }
+    // 타일을 끄면 A장은 순수한 가짜 글: 진짜 글 0%, 가짜 글 100%
+    FramePair fp = DecoySplitter(50, decoyImg, false).split(realImg);
+    LeakReport lr = CbtEvaluator::measure(fp, 50);
+    if (lr.maxAverageError != 0.0) std::cerr << "[점검 실패] 가짜 글 교대의 평균이 진짜 글과 다름\n";
+    if (std::fabs(lr.realInHuman - 1.0) > 1e-9) std::cerr << "[점검 실패] 사람 눈에 진짜 글이 덜 보임\n";
+    if (std::fabs(lr.realInA) > 1e-9 || std::fabs(lr.decoyInA - 1.0) > 1e-9)
+        std::cerr << "[점검 실패] 타일 끔에서 A장이 순수한 가짜 글이 아님\n";
+    // 진하기 최대(70)에서도 값이 잘리지 않아야 평균이 유지됨
+    if (CbtEvaluator::measure(DecoySplitter(70, decoyImg, true, 7).split(realImg), 70)
+            .maxAverageError != 0.0)
+        std::cerr << "[점검 실패] 진하기 70에서 값이 잘림\n";
+    if (CbtEvaluator::measure(NoiseSplitter(70, 3).split(realImg), 70).maxAverageError != 0.0)
+        std::cerr << "[점검 실패] 노이즈 교대의 평균이 진짜 글과 다름\n";
 }
 
 // ---------- 메인 ----------
@@ -256,8 +393,11 @@ int main() {
                   << " 4. 적용하고 저장하기\n"
                   << " 5. 효과 평가 (원본 vs 결과)\n"
                   << " 6. 찍은 사진의 인식률 측정 (실물 실험용)\n"
+                  << " --- CBT 화면 시험용 (불러온 이미지 = 진짜 글) ---\n"
+                  << " 7. 프레임 교대 화면 만들기\n"
+                  << " 8. 프레임 교대 비교표 (보고서용)\n"
                   << " 0. 종료\n";
-        int menu = readInt("선택 > ", 0, 6);
+        int menu = readInt("선택 > ", 0, 8);
 
         try {
             if (menu == 0) break;
@@ -311,6 +451,13 @@ int main() {
             } else if (menu == 6) {
                 // 이미지를 안 불러와도 됨 — 사진 파일만 있으면 측정 가능
                 measurePhotoAccuracy();
+            } else if (menu == 7 || menu == 8) {
+                if (original.empty()) {
+                    std::cout << "먼저 1번으로 진짜 글 이미지를 불러오세요 (예: samples/cbt_real.png).\n";
+                    continue;
+                }
+                if (menu == 7) makeCbtFrames(original);
+                else printCbtComparison(original);
             }
         } catch (const std::exception& e) {
             std::cout << "오류: " << e.what() << "\n";

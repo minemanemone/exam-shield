@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>프레임 교대 재생기</title>
+<!--
+  C++ 프로그램(7번 메뉴)이 만든 results/cbt_A.png, cbt_B.png 를 번갈아 띄우기만 한다.
+  계산은 전부 C++ 쪽에서 끝났고, 여기서는 모니터 주사율에 맞춰 두 장을 교대할 뿐이다.
+  (C++ 표준 라이브러리만으로는 화면 주사율에 맞춘 출력을 할 수 없어서 브라우저를 씀)
+-->
+<style>
+  html, body { margin:0; height:100%; background:#000; overflow:hidden;
+               font-family:"Malgun Gothic",sans-serif; }
+  img { position:fixed; inset:0; width:100vw; height:100vh; object-fit:contain; }
+  #b { visibility:hidden; }
+  #info { position:fixed; left:12px; bottom:12px; color:#ccc; background:rgba(0,0,0,.7);
+          padding:8px 12px; border-radius:6px; font-size:13px; line-height:1.6; }
+  .bad { color:#ff8e8e; } .warn { color:#ffcf6b; } .ok { color:#86f0a0; }
+</style>
+</head>
+<body>
+<img id="a" src="../results/cbt_A.png" alt="">
+<img id="b" src="../results/cbt_B.png" alt="">
+<div id="info">불러오는 중…</div>
+<script>
+"use strict";
+const a = document.getElementById("a"), b = document.getElementById("b");
+const info = document.getElementById("info");
+let parity = 0, frozen = false, hz = "측정 중", times = [];
+
+function show() {
+  info.innerHTML = `주사율 ${hz}<br>`
+    + (frozen ? "<span class='warn'>정지 — A장만 표시 중</span>" : "교대 중")
+    + "<br>Space 정지 · F 전체화면 · H 안내 숨기기";
+}
+
+function loop(t) {
+  times.push(t);
+  if (times.length > 61) times.shift();
+  if (times.length === 61) {
+    const fps = 60000 / (times[60] - times[0]);
+    const cls = fps >= 100 ? "ok" : fps >= 75 ? "warn" : "bad";
+    hz = `<span class="${cls}">${fps.toFixed(0)}Hz (글 한 장당 ${(fps / 2).toFixed(0)}Hz)</span>`
+       + (fps < 100 ? " — 깜빡임이 보일 수 있음" : "");
+  }
+  if (!frozen) { parity ^= 1; b.style.visibility = parity ? "visible" : "hidden"; }
+  if (times.length % 30 === 0) show();
+  requestAnimationFrame(loop);
+}
+
+Promise.all([a.decode(), b.decode()]).then(() => {
+  show();
+  requestAnimationFrame(loop);
+}).catch(() => {
+  info.innerHTML = "<span class='bad'>results/cbt_A.png, cbt_B.png 를 찾지 못했습니다.</span><br>"
+    + "먼저 C++ 프로그램의 7번 메뉴로 만들어 주세요.";
+});
+
+window.addEventListener("keydown", e => {
+  if (e.code === "Space") {
+    e.preventDefault();
+    frozen = !frozen;
+    if (frozen) b.style.visibility = "hidden";
+    show();
+  } else if (e.key === "f" || e.key === "F") {
+    document.fullscreenElement ? document.exitFullscreen()
+                               : document.documentElement.requestFullscreen();
+  } else if (e.key === "h" || e.key === "H") {
+    info.style.display = info.style.display === "none" ? "" : "none";
+  }
+});
+</script>
+</body>
+</html>
