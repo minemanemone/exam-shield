@@ -40,6 +40,28 @@ cl /std:c++17 /utf-8 /EHsc /O2 /Fe:glasses_exam.exe src/main.cpp ws2_32.lib   # 
 `src/` 는 `main.cpp` 하나만 컴파일하면 되는 헤더 구성이다. `tools/` 는 실험할 때 쓴
 일회성 측정 프로그램들로, 본 프로그램 빌드에는 필요 없다.
 
+자체 점검:
+
+```
+make test        # tests/test_display.cpp — 움직임 엔진 13개 항목
+```
+
+### 움직임 엔진 설정 (`DisplayConfig`, `src/display.h`)
+
+| 항목 | 기본값 | 뜻 |
+|---|---|---|
+| `blockStep` | `true` | 점 한 칸 단위로만 이동. 끄면 안팎의 격자 위상이 어긋나 사진 한 장으로 글자가 샌다 |
+| `background` | `Static` | 배경 점의 움직임. `Static` 정지 / `Twinkle` 반짝임 / `Opposite` 반대 방향 이동 |
+| `soft` | `false` | 점 번짐. 경계 이음새로 글자가 새서 설계상 금지 |
+| `speed` | `40` px/s | 40을 넘으면 사진 한 장 번짐 분석에 약해진다 |
+
+`Twinkle`(배경 반짝임)은 배경 점을 한 칸 흐를 때마다 새로 뽑아 안팎의 시간 통계를 같게
+만든다. 여러 장 평균·프레임 차분·번짐 공격이 막히고, 남는 단서는 '안쪽의 일관된 아래 방향
+움직임'뿐이다. 대신 깜빡임이 눈에 거슬릴 수 있어 기본값은 `Static` 이다.
+
+`cfg.validate()` 는 이 규칙을 어긴 설정에 경고 문자열을 돌려준다 (비교 실험에서는 경고가
+나오는 것이 정상).
+
 ## 2) exam-shield — 정지 이미지 필터 + CBT 프레임 교대
 
 ```

@@ -12,10 +12,11 @@
 #include "question.h"
 
 // 터미널에 움직임 글자를 재생해요. (터미널은 120Hz 깜빡임을 못 보여서 미끼는 끄고 재생)
-inline void playInTerminal(const ProtectedKey& key, double seconds = 5.0, int fps = 20, bool secure = false) {
+inline void playInTerminal(const ProtectedKey& key, double seconds = 5.0, int fps = 20,
+                           Background background = Background::Static) {
     DisplayConfig dc;
     dc.mode = Protection::MotionOnly;
-    dc.secure = secure;
+    dc.background = background;
     dc.speed = 40;
     dc.texAmp = 0.30;
     dc.block = 3;

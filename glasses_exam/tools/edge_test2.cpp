@@ -29,12 +29,12 @@ static std::string readEdge(const Image& ph,const std::vector<std::string>& c,in
   return best;
 }
 int main(){
-  struct V{const char* n; int block; bool secure;};
-  V vs[]={{"거친 점 1px, 배경 정지",1,false},{"거친 점 2px, 배경 정지",2,false},{"거친 점 3px, 배경 정지",3,false},{"거친 점 4px, 배경 정지",4,false},{"거친 점 2px, 배경 반대로 움직임",2,true}};
+  struct V{const char* n; int block; Background background;};
+  V vs[]={{"거친 점 1px, 배경 정지",1,Background::Static},{"거친 점 2px, 배경 정지",2,Background::Static},{"거친 점 3px, 배경 정지",3,Background::Static},{"거친 점 4px, 배경 정지",4,Background::Static},{"거친 점 2px, 배경 반대로 움직임",2,Background::Opposite}};
   const int S=20; const int N=100;
   std::cout<<"경계 자국 판독기가 사진 한 장으로 실제 값을 맞힌 비율 (후보 4개, 우연 25%)\\n";
   for(auto&v:vs){
-    DisplayConfig dc; dc.hz=120; dc.mode=Protection::MotionOnly; dc.speed=28; dc.texAmp=0.35; dc.block=v.block; dc.soft=false; dc.secure=v.secure;
+    DisplayConfig dc; dc.hz=120; dc.mode=Protection::MotionOnly; dc.speed=28; dc.texAmp=0.35; dc.block=v.block; dc.soft=false; dc.background=v.background;
     std::mt19937 rng(11); CameraConfig cc; cc.exposure=1.0/250; CameraModel cam(cc); int ok=0;
     for(int t=0;t<N;t++){
       MotionDisplay d("726","591",dc,2000+t,S);

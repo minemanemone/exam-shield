@@ -112,3 +112,13 @@ ffmpeg는 `pip install imageio-ffmpeg` 로 받은 것을 자동으로 찾는다.
 - Task 3: `tools/record.js` — `cdp.js`로 프레임마다 `seek(i/30)` → 캡처 → ffmpeg(`-c:v libx264 -crf 16 -pix_fmt yuv420p`). 5초 클립으로 먼저 확인.
 - Task 4: 전체 렌더 → 길이 162±0.5초, 1920×1080, 30fps 확인 → 장면별 대표 프레임 6장 눈으로 검수.
 - 폰으로 화면을 실제로 찍는 장면은 직접 촬영해서 motion 장면 뒤에 붙일 것.
+
+## 엔진 포팅 후 수치 변경 (중요)
+
+`glasses_exam` 의 움직임 엔진에 gh-pages(초기 kinematogram) 의 blockStep·배경 반짝임을
+합치면서 `--attack` 의 "움직임만" 수치가 **29.0% -> 30.7%** 로 바뀌었다.
+
+`assets/logs/`, `assets/data.js` 와 완성된 `out/exam-shield-demo.mp4` 는 포팅 **전**에 뽑은
+29.0% 기준이고, 서로 일치한다. 영상을 다시 렌더하지 않는 한 그대로 두는 것이 맞다.
+자료를 다시 뽑으면(`tools/extract_assets.sh`) 30.7% 가 나오므로, 그때는 영상도 다시 렌더해야
+`assets` 와 mp4 의 숫자가 맞는다. `tools/test_data.js` 는 이 둘 중 어느 쪽이든 통과한다.

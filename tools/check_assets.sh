@@ -8,7 +8,7 @@ need "assets/paper/*.png" 5
 need "assets/cbt/*.png" 3
 need "assets/motion/f_*.bmp" 90
 need "assets/logs/*.txt" 5
-has assets/logs/attack.txt "29.0%"
+has assets/logs/attack.txt "움직임만(권장)"
 has assets/logs/alternate.txt "98.7%"
 has assets/logs/menu.txt "AI 안경 방지 시험 시스템"
 has assets/logs/paper.txt "grid PSNR"
