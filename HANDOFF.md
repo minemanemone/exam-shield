@@ -6,12 +6,12 @@
 
 | 작업 | 상태 |
 |---|---|
-| Task 1 실제 자료 추출 | ✅ 완료 (커밋 `ef00a2f`) — 이후 보강 중 (아래 "바로 다음 할 일") |
-| Task 2 타임라인 엔진 + 장면 | ⏳ 테스트만 작성 (`tools/test_timeline.js`, 지금 실패가 정상). `video/` 아직 없음 |
+| Task 1 실제 자료 추출 | ✅ 완료 — 보강까지 끝남, `bash tools/check_assets.sh` 통과 |
+| Task 2 타임라인 엔진 + 장면 | ⏳ **여기부터** — 테스트는 있음 (`tools/test_timeline.js`). `video/` 아직 없음 |
 | Task 3 녹화기 | 미착수 (`tools/cdp.js`는 준비됨) |
 | Task 4 전체 렌더 + 검수 | 미착수 |
 
-**`bash tools/check_assets.sh`는 지금 일부러 실패한다.** 보강 작업의 테스트를 먼저 써 둔 상태다 (TDD).
+`bash tools/check_assets.sh`는 이제 통과한다. 자료를 다시 뽑으려면 아래 "자료 다시 뽑기"를 볼 것.
 
 ## 내린 결정 (Rulings)
 - 영상 저장소는 독립 git 저장소, 브랜치 `demo-video`. GitHub에는 exam-shield 저장소의 `demo-video` 브랜치로 올림.
@@ -36,15 +36,35 @@
    ```
    `assets/motion/`(프레임 90장, 약 100MB)은 용량 때문에 git에 없다. 이 명령으로 다시 만든다.
 
-## 바로 다음 할 일 (Task 1 보강)
-테스트(`tools/check_assets.sh`, `tools/test_data.js`)는 이미 써 둠. 통과시키려면:
-1. `extract_assets.sh`의 물결선 진하기를 40 → **60**으로 (README 측정표와 같은 설정이 되도록).
-2. 필터마다 5번 메뉴까지 돌려 PSNR을 `assets/logs/paper.txt`에 `grid PSNR: 21.15` 형식으로 저장
-   (입력 예: `1 / samples/test_sample.png / 2 / <필터> / 4 / results/v_x.png / 5 / (엔터) / 0`. Tesseract가 없으면 OCR은 실패 메시지만 나오고 PSNR은 출력됨).
-3. cbt 8번 메뉴 출력을 `assets/logs/cbt_table.txt`로 (`1 / samples/cbt_real.png / 8 / (엔터) / 0`).
-4. `tools/make_data.js`: 로그를 파싱해 `assets/data.js` 생성 (`module.exports = window.DATA = {...}` 형태로 Node와 브라우저 둘 다).
-   필드: `attack{off,motion,chance}`, `alternate[{exposure,tiles,real,fake}]`, `cbt[{con,tiles,human,a,b}]`,
-   `paper{grid,wave,ghost,iso}`(PSNR), `menu[]`(메뉴 줄), `attackLines[]`(공격 로그 줄).
+## 자료 다시 뽑기 (Task 1, 이미 끝남)
+
+```
+SHIELD=<shield.exe 경로> REPO=<cbt-cpp 작업 폴더> bash tools/extract_assets.sh
+```
+마지막에 `tools/make_data.js`가 로그를 파싱해 `assets/data.js`를 만든다. 영상에 나오는 숫자는 전부 이 파일을 거친다 — 화면에 손으로 적은 수치를 두지 말 것.
+
+뽑힌 값 (README 측정표와 일치 확인함):
+- PSNR — grid 21.15 / wave 17.94 / ghost 27.20 / iso 4.41 (물결선 진하기는 **60**, 40이 아님)
+- CBT 교대 진하기 50·타일 켬 — 사람 눈 90%, 카메라 A 95% / B 85%
+- 공격 — 보호 끔 100.0%, 움직임만 29.0%, 우연 25%
+
+**g++ 없는 PC(MSVC만 있을 때)**: `zc()`가 g++ 인자를 쓰므로 실행 파일을 미리 만들고 경로를 넘긴다.
+```
+cl /std:c++17 /O2 /utf-8 /EHsc /I "<final>/glasses_exam/src" tools/extract_motion.cpp /Fe:.build/extract_motion.exe
+MOTION=.build/extract_motion.exe bash tools/extract_assets.sh
+```
+shield도 cmake 없이 바로 빌드된다:
+```
+cl /std:c++17 /O2 /utf-8 /EHsc /I include /I third_party/stb src/*.cpp src/cbt/*.cpp src/filters/*.cpp /Fe:build/shield.exe
+```
+`assets/motion/`(90장, 약 100MB)은 용량 때문에 git에 없다. 위 명령으로 다시 만든다.
+
+## 바로 다음 할 일 (Task 2)
+`video/index.html`을 만들고 `tools/test_timeline.js`를 통과시킨다. 요구사항:
+- `window.DURATION === 162`, `window.sceneAt(t)`, `window.seek(t)`
+- 어느 시각에도 보이는 `.scene`은 정확히 1개
+- `seek(t)`는 t만 보고 그리는 순수 함수 (되감아도 같은 화면)
+- 숫자는 `assets/data.js`의 `window.DATA`에서만 가져올 것
 
 ## 장면 설계 메모 (Task 2용, 총 162초)
 공통: 1920×1080, 배경 #f7f8f6, 흰 카드 + 부드러운 그림자, 초록 #2f7d4f, 맑은 고딕. 위쪽에 6단계 진행 점, 아래쪽에 자막 카드.
