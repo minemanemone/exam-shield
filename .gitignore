@@ -5,6 +5,7 @@ build/
 *.exe
 *.pdb
 *.obj
+*.log
 glasses_exam/glasses_exam
 
 # 프로그램 실행 결과 (샘플은 samples/ 에 있음)
