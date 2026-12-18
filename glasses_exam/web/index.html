@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 안경 방지 문제지 변환기</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:"Noto Sans CJK KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:#f3f4f7;color:#1c2430}
+  header{background:#1f2a44;color:#fff;padding:14px 24px} header h1{margin:0;font-size:20px} header p{margin:4px 0 0;font-size:13px;color:#b9c4dd}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 500px;gap:16px;padding:16px 24px;align-items:start}
+  .card{background:#fff;border-radius:12px;padding:14px 16px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:14px}
+  h2{font-size:15px;margin:0 0 10px} .step{display:inline-block;background:#2b5fb8;color:#fff;border-radius:50%;width:22px;height:22px;text-align:center;line-height:22px;font-size:13px;margin-right:6px}
+  #drop{border:2px dashed #9db4d8;border-radius:12px;padding:16px;text-align:center;background:#f4f8ff}
+  #stage{position:relative;display:inline-block;max-width:100%;line-height:0;border:1px solid #cfd6e4;background:#fff}
+  #stage canvas{max-width:100%;height:auto}
+  #ov{position:absolute;left:0;top:0;width:100%;height:100%;cursor:crosshair}
+  button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #b9c3d8;background:#fff;cursor:pointer} button.primary{background:#2b5fb8;color:#fff;border-color:#2b5fb8;font-weight:700} button:disabled{opacity:.5;cursor:default}
+  .note{font-size:12.5px;color:#5a6577;margin:6px 0 0} .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  .reg{border:1px solid #d4dbea;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:13px} .reg b{color:#2b5fb8}
+  .reg select{font:inherit;width:100%;margin-top:6px;padding:5px;border-radius:6px}
+  .tog button.on{background:#1f2a44;color:#fff;border-color:#1f2a44}
+    .tile{margin-bottom:10px} .tl{font-size:13px;font-weight:700;margin-bottom:4px;color:#1f2a44} .tile canvas{width:100%;height:auto;display:block;border:1px solid #cfd6e4;background:#888}
+  .reg{cursor:pointer} .reg.sel{border-color:#2b5fb8;background:#eef3ff}
+  #msg{font-size:13px;color:#a24b00;min-height:18px}
+</style></head><body>
+<header><h1>AI 안경 방지 문제지 변환기</h1><p>문제지(PDF·Word)를 올리고, 가리고 싶은 부분을 드래그로 고른 뒤 변환하면 C++ 엔진이 보호 화면으로 바꿔 줘요.</p></header>
+<main>
+<div>
+  <section class="card"><h2><span class="step">1</span>문제지 파일 올리기</h2>
+    <div id="drop"><b>PDF · Word(.docx) · 텍스트 파일을 끌어다 놓거나</b> <input id="file" type="file" accept=".pdf,.docx,.txt" style="margin-left:6px"><div class="note" id="fmsg"></div></div>
+  </section>
+  <section class="card"><h2><span class="step">2</span>가릴 부분을 드래그로 고르세요 <span id="pgnav" style="float:right;font-weight:400"></span></h2>
+    <div id="stage" hidden><canvas id="pg"></canvas><canvas id="ov"></canvas></div>
+    <div class="note" id="hint">파일을 올리면 문제지가 여기에 떠요. 글자나 그림 위를 마우스로 끌면 사각형 영역이 만들어져요.</div>
+  </section>
+</div>
+<aside>
+  <section class="card" id="zoom" hidden><h2><span class="step">4</span>확대해서 보기 <span id="zname" style="font-weight:400;color:#5a6577"></span></h2>
+    <div class="tile"><div class="tl">사람이 실제로 보는 화면</div><canvas id="zH"></canvas></div>
+    <div class="tile"><div class="tl">① 프레임 교체 화면 <span id="zAB" class="note"></span></div><canvas id="zA"></canvas></div>
+    <div class="tile"><div class="tl">② 움직이는 점 화면 <span class="note">(점이 흐르는 부분이 글자)</span></div><canvas id="zM"></canvas></div>
+    <div class="tile"><div class="tl">AI 안경이 보는 화면 (사진 한 장)</div><div style="display:flex;gap:8px"><div style="flex:1"><canvas id="zC1"></canvas><div class="note">① 프레임 교체</div></div><div style="flex:1"><canvas id="zC2"></canvas><div class="note">② 움직이는 점</div></div></div></div>
+    <div class="note">프레임 교체는 실제로 120Hz로 바뀌어서 사람 눈에는 두 장의 평균인 맨 위 화면으로 보이고, 여기서는 느리게 보여줘요.</div>
+  </section>
+  <section class="card"><h2>새 영역의 보호 방법</h2>
+    <label><input type="radio" name="m" value="2" checked> ② 움직이는 글자 <span class="note">(점이 흐르는 부분을 글자로 읽어요)</span></label><br>
+    <label><input type="radio" name="m" value="1"> ① 빠른 프레임 교대 <span class="note">(화면 두 장을 번갈아 보여줘요)</span></label>
+    <div class="note">영역마다 아래 목록에서 방법을 바꿀 수 있어요.</div>
+  </section>
+  <section class="card"><h2><span class="step">3</span>고른 영역 <span id="cnt"></span></h2><div id="list"><div class="note">아직 없어요.</div></div>
+    <div class="row"><button id="bClear">모두 지우기</button></div>
+    <button class="primary" id="bConv" style="width:100%" disabled>변환 (C++로 보내기)</button>
+    <div id="msg"></div>
+  </section>
+  <section class="card" id="resCard" hidden><h2><span class="step">4</span>결과 보기</h2>
+    <div class="row tog"><button id="vHuman" class="on">사람 눈이 보는 화면</button><button id="vAI">AI 안경이 보는 화면</button></div>
+    <label class="note"><input type="checkbox" id="slow"> 방법 ①을 느리게 번갈아 보기 (실제는 120Hz)</label>
+    <div class="row" style="margin-top:8px"><button id="bOrig">원본 보기</button></div>
+    <div class="note" id="info"></div>
+  </section>
+</aside>
+</main>
+<script type="module">
+const $=id=>document.getElementById(id);
+const pg=$('pg'), ov=$('ov'), pctx=pg.getContext('2d'), octx=ov.getContext('2d');
+let selReg=0, regions=[], result=null, view='human', showOrig=false, pdf=null, pageNo=1, drag=null;
+const flash=t=>{$('msg').textContent=t}; window.__state=()=>({result,sel:selReg});
+
+// ---------- 문서 불러오기 ----------
+async function loadFile(f){
+  if(!f) return; const ext=f.name.split('.').pop().toLowerCase(); $('fmsg').textContent=f.name+' 불러오는 중…'; result=null; regions=[]; $('resCard').hidden=true;
+  try{
+    if(ext==='pdf'){
+      const pdfjs=await import('/lib/pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc='/lib/pdf.worker.min.mjs';
+      pdf=await pdfjs.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise; pageNo=1; await renderPdf();
+    } else {
+      pdf=null; const r=await fetch('/upload?ext='+ext,{method:'POST',body:await f.arrayBuffer()});
+      const t=await r.text(); if(!r.ok) throw new Error(t); drawTextPage(t);
+      $('fmsg').textContent=f.name+' — 글은 C++이 읽어서 돌려줬어요.';
+    }
+    if(ext==='pdf') $('fmsg').textContent=f.name+' 을(를) 불러왔어요.';
+    $('stage').hidden=false; $('hint').textContent='글자나 그림 위를 마우스로 끌어서 가릴 영역을 만드세요.'; sync();
+  }catch(e){ $('fmsg').textContent='불러오지 못했어요: '+(e.message||e); }
+}
+async function renderPdf(){
+  const page=await pdf.getPage(pageNo); const vp0=page.getViewport({scale:1}); const scale=1100/vp0.width; const vp=page.getViewport({scale});
+  pg.width=Math.round(vp.width); pg.height=Math.round(vp.height); await page.render({canvasContext:pctx,viewport:vp}).promise; fitOv();
+  $('pgnav').innerHTML=pdf.numPages>1?`<button id="pp">◀</button> ${pageNo} / ${pdf.numPages} <button id="pn">▶</button>`:'';
+  if(pdf.numPages>1){ $('pp').onclick=async()=>{if(pageNo>1){pageNo--;regions=[];result=null;await renderPdf();sync();}}; $('pn').onclick=async()=>{if(pageNo<pdf.numPages){pageNo++;regions=[];result=null;await renderPdf();sync();}}; }
+}
+function drawTextPage(text){
+  const W=1000, pad=60, fs=26, lh=44, font=`${fs}px "Noto Sans CJK KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif`;
+  const c=document.createElement('canvas').getContext('2d'); c.font=font; const lines=[];
+  for(const para of text.split('\n')){ let cur=''; for(const ch of para){ if(c.measureText(cur+ch).width>W-2*pad){lines.push(cur);cur=ch;} else cur+=ch; } lines.push(cur); }
+  pg.width=W; pg.height=Math.max(500,pad*2+lines.length*lh); pctx.fillStyle='#fff'; pctx.fillRect(0,0,pg.width,pg.height); pctx.fillStyle='#111'; pctx.font=font; pctx.textBaseline='top';
+  lines.forEach((l,i)=>pctx.fillText(l,pad,pad+i*lh)); fitOv(); $('pgnav').innerHTML='';
+}
+function fitOv(){ ov.width=pg.width; ov.height=pg.height; }
+$('file').onchange=e=>loadFile(e.target.files[0]);
+$('drop').ondragover=e=>e.preventDefault(); $('drop').ondrop=e=>{e.preventDefault();loadFile(e.dataTransfer.files[0]);};
+
+// ---------- 드래그로 영역 고르기 ----------
+const pos=e=>{const r=ov.getBoundingClientRect();return{x:(e.clientX-r.left)*ov.width/r.width,y:(e.clientY-r.top)*ov.height/r.height};};
+ov.onmousedown=e=>{ if(result&&!showOrig) return; drag={a:pos(e),b:pos(e)}; };
+window.onmousemove=e=>{ if(!drag) return; drag.b=pos(e); drawOv(); };
+window.onmouseup=()=>{ if(!drag) return; const x=Math.min(drag.a.x,drag.b.x),y=Math.min(drag.a.y,drag.b.y),w=Math.abs(drag.a.x-drag.b.x),h=Math.abs(drag.a.y-drag.b.y); drag=null;
+  if(w>=14&&h>=10){ const method=+document.querySelector('input[name=m]:checked').value; regions.push({x:Math.round(x),y:Math.round(y),w:Math.round(w),h:Math.round(h),method}); result=null; $('resCard').hidden=true; }
+  sync(); };
+function drawOv(){
+  octx.clearRect(0,0,ov.width,ov.height); if(result&&!showOrig) return;
+  regions.forEach((r,i)=>{ octx.fillStyle=r.method===1?'rgba(230,120,0,.18)':'rgba(43,95,184,.18)'; octx.strokeStyle=r.method===1?'#e67800':'#2b5fb8'; octx.lineWidth=2.5; octx.fillRect(r.x,r.y,r.w,r.h); octx.strokeRect(r.x,r.y,r.w,r.h);
+    octx.fillStyle=octx.strokeStyle; octx.font='bold 20px sans-serif'; octx.fillText(String(i+1),r.x+4,r.y+20); });
+  if(drag){ const x=Math.min(drag.a.x,drag.b.x),y=Math.min(drag.a.y,drag.b.y); octx.setLineDash([6,4]); octx.strokeStyle='#222'; octx.strokeRect(x,y,Math.abs(drag.a.x-drag.b.x),Math.abs(drag.a.y-drag.b.y)); octx.setLineDash([]); }
+}
+function sync(){
+  if(pg._orig&&!result) pctx.drawImage(pg._orig,0,0);
+  drawOv(); $('cnt').textContent=regions.length?`(${regions.length}개)`:''; $('bConv').disabled=!regions.length;
+  $('list').innerHTML=regions.length?'':'<div class="note">아직 없어요.</div>';
+  regions.forEach((r,i)=>{ const d=document.createElement('div'); d.className='reg'; d.innerHTML=`<b>영역 ${i+1}</b> · ${r.w}×${r.h}px <button style="float:right;padding:1px 8px">삭제</button><select><option value="2">② 움직이는 글자</option><option value="1">① 빠른 프레임 교대</option></select>`;
+    d.className='reg'+(i===selReg?' sel':''); d.onclick=()=>{selReg=i;sync();}; d.querySelector('select').value=r.method; d.querySelector('select').onclick=e=>e.stopPropagation(); d.querySelector('select').onchange=e=>{r.method=+e.target.value;result=null;$('resCard').hidden=true;sync();}; d.querySelector('button').onclick=e=>{e.stopPropagation();regions.splice(i,1);result=null;$('resCard').hidden=true;sync();}; $('list').appendChild(d); });
+}
+$('bClear').onclick=()=>{regions=[];result=null;$('resCard').hidden=true;sync();};
+
+// ---------- 변환: C++ 서버로 보내기 ----------
+function u32(a,v){a.push(v&255,(v>>8)&255,(v>>16)&255,(v>>>24)&255);}
+$('bConv').onclick=async()=>{
+  flash('C++로 보내는 중…'); $('bConv').disabled=true;
+  try{
+    const head=[]; u32(head,regions.length); const parts=[new Uint8Array(head)];
+    for(const r of regions){
+      const sc=Math.min(1,900/Math.max(r.w,r.h)), w=Math.max(4,Math.round(r.w*sc)), h=Math.max(4,Math.round(r.h*sc));
+      const t=document.createElement('canvas'); t.width=w; t.height=h; const tc=t.getContext('2d'); tc.drawImage(pg,r.x,r.y,r.w,r.h,0,0,w,h);
+      const id=tc.getImageData(0,0,w,h).data, g=new Uint8Array(w*h); for(let i=0;i<w*h;i++) g[i]=Math.round(.299*id[4*i]+.587*id[4*i+1]+.114*id[4*i+2]);
+      const hd=[]; u32(hd,r.method); u32(hd,w); u32(hd,h); parts.push(new Uint8Array(hd),g);
+    }
+    const res=await fetch('/convert',{method:'POST',body:new Blob(parts)}); if(!res.ok) throw new Error(await res.text());
+    parse(await res.arrayBuffer()); flash('');
+  }catch(e){ flash('변환하지 못했어요: '+(e.message||e)); } $('bConv').disabled=!regions.length;
+};
+function parse(buf){
+  const dv=new DataView(buf); let p=0; const rd=()=>{const v=dv.getUint32(p,true);p+=4;return v;}; const n=rd(); const out=[];
+  const take=len=>{const a=new Uint8Array(buf,p,len);p+=len;return a;};
+  const one=()=>{ const method=rd(),w=rd(),h=rd(),nf=rd(); const frames=[]; for(let k=0;k<nf;k++) frames.push(mk(take(w*h),w,h)); const human=mk(take(w*h),w,h), camera=mk(take(w*h),w,h); return {method,w,h,frames,human,camera}; };
+  for(let i=0;i<n;i++){ const m1=one(), m2=one(); out.push({m1,m2}); }
+  result=out; showOrig=false; $('resCard').hidden=false; $('zoom').hidden=false; selReg=0; sync(); window.scrollTo({top:0,behavior:'smooth'}); $('info').textContent=`C++이 ${n}개 영역을 변환했어요. 방법 ②는 움직이는 점으로, 방법 ①은 두 화면의 평균으로 사람에게 보여요.`; octx.clearRect(0,0,ov.width,ov.height); requestAnimationFrame(loop);
+}
+function mk(g,w,h){ const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); const im=x.createImageData(w,h); for(let i=0;i<w*h;i++){im.data[4*i]=im.data[4*i+1]=im.data[4*i+2]=g[i];im.data[4*i+3]=255;} x.putImageData(im,0,0); return c; }
+
+// ---------- 결과 재생 ----------
+function setView(v){view=v;$('vHuman').classList.toggle('on',v==='human');$('vAI').classList.toggle('on',v==='ai');}
+$('vHuman').onclick=()=>setView('human'); $('vAI').onclick=()=>setView('ai');
+$('bOrig').onclick=()=>{showOrig=!showOrig;$('bOrig').textContent=showOrig?'결과 보기':'원본 보기';drawOv(); if(!showOrig) requestAnimationFrame(loop);};
+let base=null;
+function loop(t){
+  if(!result||showOrig) return;
+  if(!base){ base=document.createElement('canvas'); }
+  pctx.save(); // 원본은 base 에 저장해 두고 위에 덧그리기
+  if(!pg._orig){ const o=document.createElement('canvas'); o.width=pg.width;o.height=pg.height;o.getContext('2d').drawImage(pg,0,0); pg._orig=o; }
+  pctx.drawImage(pg._orig,0,0);
+  regions.forEach((r,i)=>{ const RR=result[i]; if(!RR) return; const R=r.method===1?RR.m1:RR.m2; let src;
+    if(view==='ai') src=R.camera; else if(R.method===2) src=R.frames[Math.floor(t/1000*60)%R.frames.length]; else src=$('slow').checked?R.frames[Math.floor(t/250)%2]:R.human;
+    pctx.drawImage(src,r.x,r.y,r.w,r.h); pctx.strokeStyle='rgba(0,0,0,.35)'; pctx.lineWidth=1; pctx.strokeRect(r.x,r.y,r.w,r.h); });
+  pctx.restore(); requestAnimationFrame(loop);
+}
+const origDraw=$('bOrig').onclick; $('bOrig').onclick=()=>{ showOrig=!showOrig; $('bOrig').textContent=showOrig?'결과 보기':'원본 보기'; if(showOrig&&pg._orig){pctx.drawImage(pg._orig,0,0);} drawOv(); if(!showOrig) requestAnimationFrame(loop); };
+// 파일을 새로 올리면 원본 보관본을 지움
+const _lf=$('file').onchange; $('file').onchange=e=>{pg._orig=null;_lf(e);}; $('drop').ondrop=e=>{e.preventDefault();pg._orig=null;loadFile(e.dataTransfer.files[0]);};
+// 영역을 새로 만들면 원본을 복원
+const _up=window.onmouseup; window.onmouseup=()=>{ if(drag&&pg._orig){pctx.drawImage(pg._orig,0,0);} _up(); };
+</script>
+</body></html>
+
+<script type="module">
+// 확대 보기: 선택한 영역을 옆 화면에 크게 (사람 화면 / 프레임 교체 / 움직이는 점 / AI 안경 화면)
+const $=id=>document.getElementById(id);
+function put(cv,src){ if(cv.width!==src.width||cv.height!==src.height){cv.width=src.width;cv.height=src.height;} cv.getContext('2d').drawImage(src,0,0); }
+function zloop(t){
+  const st=window.__state&&window.__state();
+  if(st&&st.result&&st.result[st.sel]){ const R=st.result[st.sel]; $('zname').textContent='(영역 '+(st.sel+1)+')';
+    put($('zH'),R.m1.human); const ab=Math.floor(t/400)%2; put($('zA'),R.m1.frames[ab]); $('zAB').textContent='— 지금 '+(ab?'B':'A')+' 화면 (실제는 120Hz, 여기서는 느리게)';
+    put($('zM'),R.m2.frames[Math.floor(t/1000*60)%R.m2.frames.length]); put($('zC1'),R.m1.camera); put($('zC2'),R.m2.camera); }
+  requestAnimationFrame(zloop);
+}
+requestAnimationFrame(zloop);
+</script>

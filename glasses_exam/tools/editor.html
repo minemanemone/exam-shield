@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>문제지 보호 편집기</title>
+<style>
+  :root { --bg:#f4f3ef; --card:#fff; --ink:#1d1d1b; --muted:#6b6a65; --line:#dedcd5; --accent:#2f5fb3; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:900px; margin:0 auto; padding:22px 16px 60px; }
+  h1 { font-size:21px; margin:0 0 4px; } .sub { color:var(--muted); font-size:14px; margin:0 0 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 22px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 10px; color:var(--accent); }
+  .step { display:inline-block; background:var(--accent); color:#fff; border-radius:50%; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; margin-right:6px; }
+  textarea { width:100%; min-height:220px; font:inherit; font-size:15px; line-height:1.7; padding:12px; border:1px solid var(--line); border-radius:10px; resize:vertical; }
+  textarea::selection { background:#ffd9a8; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  button { font:inherit; font-size:14px; padding:8px 14px; border-radius:8px; border:1px solid #c9c7bf; background:#fff; color:var(--ink); cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button[aria-pressed=true] { background:#e8eefb; border-color:var(--accent); color:var(--accent); }
+  .msg { font-size:13px; color:#a3501b; }
+  #paper { white-space:pre-wrap; font-size:16px; line-height:1.9; word-break:keep-all; }
+  .mk { color:var(--accent); }
+  .vgrid { display:flex; flex-wrap:wrap; gap:16px 24px; margin-top:12px; }
+  .vb { display:flex; flex-direction:column; gap:5px; } .vl { font-size:13px; color:var(--muted); font-weight:600; }
+  canvas.tk { border-radius:6px; image-rendering:pixelated; display:block; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td,th { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; }
+  td input { width:90px; padding:4px 6px; border:1px solid var(--line); border-radius:6px; font:inherit; }
+  .panel { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:10px 22px; font-size:14px; color:var(--muted); }
+  .panel label { display:flex; gap:8px; align-items:center; } .panel input[type=range] { flex:1; }
+  .note { font-size:13px; color:var(--muted); line-height:1.7; margin:8px 0 0; }
+  .empty { color:var(--muted); font-size:14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>문제지 보호 편집기</h1>
+  <p class="sub">문제지 글을 붙여 넣고, 숨길 숫자나 글자를 드래그로 고른 뒤 버튼을 누르면 움직이는 점 글자로 바뀌어요.</p>
+
+  <section class="card">
+    <h2><span class="step">1</span>문제지 파일 올리기 (PDF · Word · 텍스트)</h2>
+    <div id="drop" style="border:2px dashed #9db4d8;border-radius:12px;padding:18px;text-align:center;margin-bottom:12px;background:#f4f8ff">
+      <b>여기에 문제지 파일을 끌어다 놓거나</b> <input id="file" type="file" accept=".pdf,.docx,.txt" style="margin-left:6px">
+      <div id="fmsg" class="note" style="margin:8px 0 0"></div>
+    </div>
+    <p class="note" style="margin:0 0 6px">불러온 글은 아래에서 고칠 수 있어요. 직접 붙여 넣어도 돼요.</p>
+    <textarea id="src" spellcheck="false"></textarea>
+    <div class="bar">
+      <button class="primary" id="bProt">② 선택 부분 보호</button>
+      <button id="bUnprot">보호 해제 (커서가 있는 곳)</button>
+      <span class="msg" id="msg"></span>
+    </div>
+    <p class="note">드래그로 숫자나 짧은 글자(3글자 이내 권장, 최대 6글자)를 선택하고 <b>선택 부분 보호</b>를 누르세요. 글에는 <code>{{원래값|미끼값}}</code> 표시가 들어가요. 이 표시가 있는 글 파일을 C++ 프로그램에서 읽을 수 있어요.</p>
+  </section>
+
+  <section class="card">
+    <h2><span class="step">3</span>응시자 화면 미리보기</h2>
+    <div id="paper"></div>
+    <div class="vgrid" id="vgrid"></div>
+    <p class="note" id="vnote"></p>
+  </section>
+
+  <section class="card">
+    <h2>보호 목록 (미끼 값 수정)</h2>
+    <div id="list"><span class="empty">아직 보호한 부분이 없어요.</span></div>
+  </section>
+
+  <section class="card">
+    <h2>화면 설정</h2>
+    <div class="panel">
+      <label>박스 크기 <input id="size" type="range" min="60" max="200" step="2" value="120"><span id="sizeV">120</span>px</label>
+      <label>속도 <input id="speed" type="range" min="10" max="80" step="2" value="36"><span id="speedV">36</span></label>
+      <label>점 진하기 <input id="tex" type="range" min="15" max="70" step="1" value="30"><span id="texV">30</span>%</label>
+    </div>
+    <div class="bar">
+      <button id="bStop" aria-pressed="false">정지 (사진 한 장 흉내)</button>
+      <button id="bPlain" aria-pressed="false">보호 끄기 (비교용)</button>
+      <button id="bDecoy" aria-pressed="false">미끼 깜빡임 꺼짐 (120Hz 이상에서만)</button>
+    </div>
+    <p class="note" id="hz">화면 주사율 측정 중…</p>
+  </section>
+
+  <section class="card">
+    <h2><span class="step">4</span>내보내기</h2>
+    <div class="bar">
+      <button class="primary" id="bDown">표시가 들어간 문제지 저장 (.txt)</button>
+      <button id="bCopy">복사</button>
+      <span class="msg" id="msg2"></span>
+    </div>
+    <p class="note">저장한 파일을 C++ 프로그램의 <code>data/sheet.txt</code>에 넣으면 프로그램이 자동으로 변환해서 시험을 진행해요. (C++ 쪽은 숫자 0~9와 영문 A~F만 지원해요. 한글·그 밖의 글자는 이 편집기 미리보기에서만 쓸 수 있어요.)</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const SAMPLE = `[지문] ㈜한빛물류는 새벽 2시부터 3시까지 한 시간 동안 로그인 시도가 {{380|120}}회 기록된 것을 발견했다. 사내 보안 정책은 10분 안에 로그인 실패가 {{5|3}}회 이상이면 해당 IP를 자동 차단한다. 접속 로그는 최소 {{90|30}}일 보관하고, 사고 인지 후 {{24|72}}시간 이내에 신고한다.
+
+1. 새벽 한 시간 동안 기록된 로그인 시도 횟수를 N이라 할 때, 해당 횟수에서 20을 더한 값을 쓰시오.
+2. 자동 차단 기준 횟수는 몇 번인가?
+
+(아래 문장에서 숫자를 드래그해서 직접 보호해 보세요) 서버 B2의 접속 포트는 8080이다.`;
+  $('src').value = SAMPLE;
+
+  const RE = /\{\{([^|{}\n]+)\|([^{}\n]+)\}\}/g;
+  const CIRC = '㉠㉡㉢㉣㉤㉥㉦㉧㉨㉩㉪㉫㉬㉭';
+  const st = { size: 120, speed: 36, tex: 0.30, dec: 0.40, decoyOn: false, plain: false, running: true, hz: 60 };
+  const HANG = ['가','나','다','라','마','바','사','아','자','차','카','타','파','하','거','너','더','러','머','버','서','어','저'];
+
+  // ---- 미끼 값 만들기: 같은 종류의 글자로, 원래 값과 다르게 ----
+  function makeDecoy(s) {
+    const chars = [...s];
+    for (let tries = 0; tries < 20; tries++) {
+      const out = chars.map(c => {
+        if (/[0-9]/.test(c)) return String((+c + 1 + Math.floor(Math.random() * 8)) % 10);
+        if (/[A-Z]/.test(c)) return String.fromCharCode(65 + (c.charCodeAt(0) - 65 + 1 + Math.floor(Math.random() * 24)) % 26);
+        if (/[a-z]/.test(c)) return String.fromCharCode(97 + (c.charCodeAt(0) - 97 + 1 + Math.floor(Math.random() * 24)) % 26);
+        if (/[가-힣]/.test(c)) return HANG[Math.floor(Math.random() * HANG.length)];
+        return c;
+      }).join('');
+      if (out !== s) return out;
+    }
+    return s + '1';
+  }
+
+  // ---- 보호 / 해제 ----
+  function flash(el, t) { el.textContent = t; setTimeout(() => { if (el.textContent === t) el.textContent = ''; }, 3500); }
+  $('bProt').onclick = () => {
+    const ta = $('src'), s = ta.selectionStart, e = ta.selectionEnd, sel = ta.value.slice(s, e);
+    if (s === e) return flash($('msg'), '먼저 숨길 숫자나 글자를 드래그로 선택하세요.');
+    if (/[{}|\n]/.test(sel)) return flash($('msg'), '줄바꿈이나 { } | 가 들어 있으면 보호할 수 없어요.');
+    const trimmed = sel.trim();
+    if (!trimmed) return flash($('msg'), '공백만 선택했어요.');
+    if ([...trimmed].length > 6) return flash($('msg'), '6글자를 넘으면 읽기 어려워요. 더 짧게 선택하세요.');
+    const lead = sel.length - sel.trimStart().length, tail = sel.length - sel.trimEnd().length;
+    const ins = `{{${trimmed}|${makeDecoy(trimmed)}}}`;
+    const a = s + lead, b = e - tail;
+    // 이미 보호된 곳과 겹치는지 확인
+    let m; RE.lastIndex = 0;
+    while ((m = RE.exec(ta.value))) if (a < m.index + m[0].length && b > m.index) return flash($('msg'), '이미 보호한 부분과 겹쳐요.');
+    ta.value = ta.value.slice(0, a) + ins + ta.value.slice(b);
+    ta.focus(); ta.setSelectionRange(a + ins.length, a + ins.length);
+    flash($('msg'), `'${trimmed}'을(를) 보호했어요.`); refresh();
+  };
+  $('bUnprot').onclick = () => {
+    const ta = $('src'), pos = ta.selectionStart; let m; RE.lastIndex = 0;
+    while ((m = RE.exec(ta.value))) {
+      if (pos >= m.index && pos <= m.index + m[0].length) {
+        ta.value = ta.value.slice(0, m.index) + m[1] + ta.value.slice(m.index + m[0].length);
+        ta.focus(); ta.setSelectionRange(m.index + m[1].length, m.index + m[1].length); refresh(); return flash($('msg'), '보호를 해제했어요.');
+      }
+    }
+    flash($('msg'), '보호한 부분 안에 커서를 놓고 눌러 주세요.');
+  };
+
+  // ---- 움직이는 점 글자 ----
+  const FONT = s => `700 ${s}px "Noto Sans KR","Noto Sans CJK KR","Malgun Gothic","Apple SD Gothic Neo","DejaVu Sans",Arial,sans-serif`;
+  const rand = n => { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = Math.random() < .5 ? -1 : 1; return a; };
+  let toks = [];
+  function mask(txt, W, H) {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'); g.fillStyle = '#000'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let fs = Math.floor(H * 0.9); g.font = FONT(fs);
+    while (g.measureText(txt).width > W * 0.88 && fs > 8) { fs -= 1; g.font = FONT(fs); }
+    g.fillText(txt, W / 2, H / 2 + fs * 0.05);
+    const d = g.getImageData(0, 0, W, H).data, m = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) m[i] = d[i * 4 + 3] > 110 ? 1 : 0;
+    return m;
+  }
+  function setupTok(t) {
+    const dpr = window.devicePixelRatio || 1; t.dpr = dpr;
+    const n = Math.max([...t.real].length, [...t.fake].length);
+    const cssH = st.size, cssW = Math.round(n * cssH * 0.78 + 28);
+    t.cv.style.width = cssW + 'px'; t.cv.style.height = cssH + 'px';
+    t.W = Math.round(cssW * dpr); t.H = Math.round(cssH * dpr);
+    t.cv.width = t.W; t.cv.height = t.H; t.ctx = t.cv.getContext('2d');
+    // 글자 획 두께 = 점 6개 폭, 점은 최소 2.5px
+    t.blk = Math.max(Math.round(2.5 * dpr), Math.round(cssH / 9 * dpr / 6));
+    t.gw = Math.ceil(t.W / t.blk) + 1; t.gh = Math.ceil(t.H / t.blk) + 1;
+    t.Tin = rand(t.gw * t.gh); t.Tout = rand(t.gw * t.gh);
+    t.mr = mask(t.real, t.W, t.H); t.mf = mask(t.fake, t.W, t.H);
+    t.img = t.ctx.createImageData(t.W, t.H);
+  }
+  function drawTok(t, k, hz) {
+    const { W, H, blk, gw, gh, Tin, Tout, mr, mf, img } = t, d = img.data;
+    if (st.plain) {
+      for (let i = 0; i < W * H; i++) { const v = mr[i] ? 60 : 150, o = i * 4; d[o] = d[o + 1] = d[o + 2] = v; d[o + 3] = 255; }
+      t.ctx.putImageData(img, 0, 0); return;
+    }
+    const off = Math.floor(k * st.speed * (st.size / 108) / hz * t.dpr);
+    const s = (st.decoyOn && ((k % 2) + 2) % 2 === 0) ? 1 : -1;
+    const texA = st.tex * 255, decV = (st.decoyOn ? st.dec : 0) * 255;
+    for (let y = 0; y < H; y++) {
+      const yi = ((Math.floor((y - off) / blk) % gh) + gh) % gh, yo = Math.floor(y / blk) % gh;
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x, xb = (x / blk) | 0;
+        const tt = mr[i] ? Tin[yi * gw + xb] : Tout[yo * gw + xb];
+        let v = 150 + tt * texA - s * decV * mf[i]; v = v < 0 ? 0 : v > 255 ? 255 : v;
+        const o = i * 4; d[o] = d[o + 1] = d[o + 2] = v; d[o + 3] = 255;
+      }
+    }
+    t.ctx.putImageData(img, 0, 0);
+  }
+
+  // ---- 화면 갱신 ----
+  const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  function parse() {
+    const text = $('src').value, items = []; let out = '', last = 0, m; RE.lastIndex = 0;
+    while ((m = RE.exec(text))) {
+      out += esc(text.slice(last, m.index)) + `<b class="mk">${CIRC[items.length] || '(' + (items.length + 1) + ')'}</b>`;
+      items.push({ real: m[1].trim(), fake: m[2].trim() }); last = m.index + m[0].length;
+    }
+    out += esc(text.slice(last));
+    return { html: out, items };
+  }
+  let lastKey = '';
+  function refresh() {
+    const { html, items } = parse(); $('paper').innerHTML = html;
+    const key = JSON.stringify(items) + st.size;
+    if (key !== lastKey) {
+      lastKey = key; $('vgrid').innerHTML = '';
+      toks = items.map((it, i) => {
+        const box = document.createElement('div'); box.className = 'vb';
+        box.innerHTML = `<div class="vl">${CIRC[i] || '(' + (i + 1) + ')'} 값</div>`;
+        const cv = document.createElement('canvas'); cv.className = 'tk'; box.appendChild(cv); $('vgrid').appendChild(box);
+        const t = { cv, real: it.real, fake: it.fake }; setupTok(t); return t;
+      });
+      $('vnote').textContent = items.length ? '※ 지문의 ㉠㉡… 자리의 값은 위 박스에서 움직이는 점 글자를 읽으세요.' : '보호한 부분이 없어서 문제지가 그대로 보여요.';
+      // 보호 목록 표
+      if (!items.length) $('list').innerHTML = '<span class="empty">아직 보호한 부분이 없어요.</span>';
+      else {
+        $('list').innerHTML = '<table><tr><th>표시</th><th>원래 값</th><th>미끼 값</th></tr>' +
+          items.map((it, i) => `<tr><td>${CIRC[i] || i + 1}</td><td>${esc(it.real)}</td><td><input data-i="${i}" value="${esc(it.fake)}" maxlength="6"></td></tr>`).join('') + '</table>';
+        $('list').querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => {
+          const v = inp.value.trim(); if (!v || /[{}|]/.test(v)) { inp.value = items[+inp.dataset.i].fake; return; }
+          let n = -1; $('src').value = $('src').value.replace(RE, (all, a) => (++n === +inp.dataset.i ? `{{${a}|${v}}}` : all)); refresh();
+        }));
+      }
+    }
+  }
+  $('src').addEventListener('input', refresh);
+
+  $('size').addEventListener('input', () => { $('sizeV').textContent = $('size').value; st.size = +$('size').value; refresh(); });
+  $('speed').addEventListener('input', () => { $('speedV').textContent = $('speed').value; st.speed = +$('speed').value; });
+  $('tex').addEventListener('input', () => { $('texV').textContent = $('tex').value; st.tex = +$('tex').value / 100; });
+  function sync() {
+    $('bStop').setAttribute('aria-pressed', String(!st.running)); $('bPlain').setAttribute('aria-pressed', String(st.plain));
+    $('bDecoy').setAttribute('aria-pressed', String(st.decoyOn)); $('bDecoy').textContent = st.decoyOn ? '미끼 깜빡임 켜짐' : '미끼 깜빡임 꺼짐 (120Hz 이상에서만)';
+  }
+  $('bStop').onclick = () => { st.running = !st.running; sync(); };
+  $('bPlain').onclick = () => { st.plain = !st.plain; sync(); toks.forEach(t => drawTok(t, 0, st.hz)); };
+  $('bDecoy').onclick = () => {
+    if (st.hz < 100 && !st.decoyOn) return flash($('hz'), `이 화면은 약 ${st.hz}Hz라서 깜빡임이 눈에 보일 수 있어 켜지 않았어요.`);
+    st.decoyOn = !st.decoyOn; sync();
+  };
+
+  // ---- 내보내기 ----
+  let dl = null;
+  (async () => { try { if (window.claude && window.claude.use) dl = await window.claude.use('downloads'); } catch (e) { dl = null; } })();
+  $('bDown').onclick = async () => {
+    const text = $('src').value;
+    if (dl) {
+      try { await dl.save({ filename: 'sheet.txt', data: text }); flash($('msg2'), 'sheet.txt를 저장했어요.'); }
+      catch (e) { flash($('msg2'), e && e.code === 'declined' ? '저장을 취소했어요.' : '저장하지 못했어요. 아래 복사 버튼을 쓰세요.'); }
+      return;
+    }
+    try {  // 내려받기 기능이 없는 환경(로컬 파일 등)
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+      a.download = 'sheet.txt'; document.body.appendChild(a); a.click(); a.remove(); flash($('msg2'), 'sheet.txt로 저장했어요.');
+    } catch (e) { flash($('msg2'), '저장하지 못했어요. 복사 버튼을 쓰세요.'); }
+  };
+  $('bCopy').onclick = async () => {
+    try { await navigator.clipboard.writeText($('src').value); flash($('msg2'), '복사했어요.'); }
+    catch { $('src').select(); flash($('msg2'), '복사가 막혀 있어요. 글이 선택됐으니 Ctrl+C로 복사하세요.'); }
+  };
+
+  // ---- 재생 루프 ----
+  let k = 0, t0 = performance.now(), cnt = 0, measured = false;
+  function frame(ts) {
+    if (!measured) { cnt++; if (ts - t0 > 1000) { st.hz = Math.round(cnt * 1000 / (ts - t0)); measured = true; $('hz').textContent = `이 화면은 약 ${st.hz}Hz예요.` + (st.hz < 100 ? ' 미끼 깜빡임은 켜지 않는 게 좋아요.' : ' 미끼 깜빡임을 켜서 써도 돼요.'); } }
+    if (st.running) { k++; const hz = measured ? st.hz : 60; toks.forEach(t => drawTok(t, k, hz)); }
+    requestAnimationFrame(frame);
+  }
+  window.addEventListener('resize', () => { lastKey = ''; refresh(); });
+
+  // ---- 문서 불러오기 (PDF / Word / 텍스트) ----
+  async function unzipEntry(buf, name) {  // .docx는 zip 파일이라 직접 풀어서 word/document.xml을 꺼냄
+    const dv = new DataView(buf), u8 = new Uint8Array(buf);
+    let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    let p = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true);
+    for (let i = 0; i < n; i++) {
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+      const nm = new TextDecoder().decode(u8.slice(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+      if (nm !== name) continue;
+      const lnl = dv.getUint16(off + 26, true), lxl = dv.getUint16(off + 28, true), st = off + 30 + lnl + lxl, data = u8.slice(st, st + csize);
+      if (method === 0) return new TextDecoder().decode(data);
+      const ds = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new TextDecoder().decode(await new Response(ds).arrayBuffer());
+    }
+    throw new Error('word/document.xml 없음');
+  }
+  async function readDocx(f) {
+    const xml = await unzipEntry(await f.arrayBuffer(), 'word/document.xml');
+    const doc = new DOMParser().parseFromString(xml, 'application/xml'), W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    return [...doc.getElementsByTagNameNS(W, 'p')].map(p => [...p.getElementsByTagNameNS(W, 't')].map(t => t.textContent).join('')).join('\n');
+  }
+  async function readPdf(f) {
+    const pdfjs = await import('./lib/pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = './lib/pdf.worker.min.mjs';
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; const out = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const tc = await (await pdf.getPage(i)).getTextContent(); let line = '', y = null;
+      for (const it of tc.items) { if (y !== null && Math.abs(it.transform[5] - y) > 3) { out.push(line); line = ''; } line += it.str; y = it.transform[5]; if (it.hasEOL) { out.push(line); line = ''; y = null; } }
+      if (line) out.push(line);
+    }
+    return out.join('\n');
+  }
+  async function loadFile(f) {
+    if (!f) return; const ext = f.name.split('.').pop().toLowerCase(); $('fmsg').textContent = f.name + ' 변환 중…';
+    try {
+      const t = ext === 'docx' ? await readDocx(f) : ext === 'pdf' ? await readPdf(f) : await f.text();
+      $('src').value = t.replace(/\n{3,}/g, '\n\n').trim(); refresh(); $('fmsg').textContent = f.name + ' 을(를) 불러왔어요. 이제 숨길 숫자를 드래그하세요.';
+    } catch (e) { $('fmsg').textContent = '불러오지 못했어요: ' + (e.message || e) + (ext === 'pdf' ? ' (PDF는 폴더 안에서 python -m http.server 로 열어야 해요)' : ''); }
+  }
+  $('file').onchange = e => loadFile(e.target.files[0]);
+  $('drop').ondragover = e => e.preventDefault();
+  $('drop').ondrop = e => { e.preventDefault(); loadFile(e.dataTransfer.files[0]); };
+  sync(); refresh(); requestAnimationFrame(frame);
+  // 자동 시험용 연결부 (카메라 모델에 프레임을 넘겨주는 용도)
+  window.__tokenFrame = (k, hz) => toks.map(t => {
+    drawTok(t, k, hz);
+    const d = t.ctx.getImageData(0, 0, t.W, t.H).data, g = new Uint8Array(t.W * t.H);
+    for (let i = 0; i < g.length; i++) g[i] = d[i * 4];
+    let str = ''; for (let i = 0; i < g.length; i += 8192) str += String.fromCharCode.apply(null, g.subarray(i, i + 8192));
+    return btoa(str);
+  });
+  window.__tokenInfo = () => toks.map(t => ({ real: t.real, fake: t.fake, W: t.W, H: t.H }));
+  window.__editor = { refresh, items: () => parse().items };
+})();
+</script>
+</body>
+</html>

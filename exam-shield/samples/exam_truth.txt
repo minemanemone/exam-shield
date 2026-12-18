@@ -1,0 +1,2 @@
+3. Which keyword enables polymorphism?
+(1) static  (2) virtual  (3) const
