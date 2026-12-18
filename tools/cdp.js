@@ -13,7 +13,12 @@ async function launch(url, { width = 1920, height = 1080, port = 9341 } = {}) {
   const proc = spawn(CHROME, [
     "--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
     `--window-size=${width},${height}`, "--force-device-scale-factor=1", "--hide-scrollbars",
-    "--no-first-run", "--disable-extensions", "--allow-file-access-from-files", url,
+    "--no-first-run", "--disable-extensions", "--allow-file-access-from-files",
+    // 프레임마다 같은 그림이 나오게 한다. 이게 없으면 같은 DOM이라도 타일을 재사용하면서
+    // 둥근 모서리의 경계 픽셀이 회차마다 몇 개씩 달라진다 (녹화가 미세하게 떨린다).
+    "--disable-gpu", "--disable-gpu-rasterization", "--disable-partial-raster",
+    "--disable-lcd-text", "--force-color-profile=srgb", "--disable-skia-runtime-opts",
+    url,
   ], { stdio: "ignore" });
 
   let wsUrl = null;

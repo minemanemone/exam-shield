@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Exam Shield 시연 영상</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+
+  <div id="dots"></div>
+
+  <!-- ① 문제 -->
+  <section class="scene" id="s-problem">
+    <h1 class="title" id="pb-title"></h1>
+    <div class="sub" id="pb-sub"></div>
+    <div class="card" id="pb-exam">
+      <div id="pb-q"></div>
+      <div id="pb-opts"></div>
+      <span class="tag" id="pb-tag">예시</span>
+    </div>
+    <div id="pb-vf"></div>
+    <div id="pb-bubble"><span id="pb-btext"></span></div>
+    <div id="pb-think"></div>
+    <div class="card" id="pb-ans"></div>
+  </section>
+
+  <!-- ② 종이 필터 -->
+  <section class="scene" id="s-paper">
+    <h1 class="title" id="pa-title"></h1>
+    <div class="sub" id="pa-sub"></div>
+    <div id="pa-row"></div>
+    <div class="card" id="pa-iso">
+      <div id="pa-isohead"></div>
+      <div id="pa-isobody"></div>
+    </div>
+  </section>
+
+  <!-- ③ 프레임 교대 -->
+  <section class="scene" id="s-alternate">
+    <h1 class="title" id="al-title"></h1>
+    <div class="sub" id="al-sub"></div>
+    <div id="al-frames"></div>
+    <div id="al-bars"></div>
+  </section>
+
+  <!-- ④ 움직이는 점 글자 -->
+  <section class="scene" id="s-motion">
+    <h1 class="title" id="mo-title"></h1>
+    <div class="sub" id="mo-sub"></div>
+    <div class="card" id="mo-sheet">
+      <div id="mo-body"></div>
+      <div id="mo-win"><canvas id="mo-canvas" width="456" height="216"></canvas></div>
+      <span class="tag" id="mo-tag">실제 출력 프레임</span>
+    </div>
+    <div id="mo-vf"></div>
+    <div class="card" id="mo-photo"><canvas id="mo-shot" width="304" height="144"></canvas><div id="mo-shotcap"></div></div>
+    <div id="mo-bars"></div>
+  </section>
+
+  <!-- ⑤ 실제 실행 -->
+  <section class="scene" id="s-run">
+    <h1 class="title" id="ru-title"></h1>
+    <div class="sub" id="ru-sub"></div>
+    <div class="term" id="ru-term"></div>
+  </section>
+
+  <!-- ⑥ 마무리 -->
+  <section class="scene" id="s-outro">
+    <div class="card" id="ou-limit"></div>
+    <div class="card" id="ou-effect"></div>
+    <h1 class="title" id="ou-title"></h1>
+    <div class="sub" id="ou-sub"></div>
+  </section>
+
+  <div id="caption"><div class="cap-card" id="cap"></div></div>
+  <div class="flash" id="flash"></div>
+</div>
+
+<script src="../assets/data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

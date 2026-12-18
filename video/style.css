@@ -1,0 +1,144 @@
+/* 애니메이션은 전부 JS가 seek(t)에서 계산한다.
+   CSS transition/animation 은 시간에 의존해 녹화가 결정적이지 않게 되므로 쓰지 않는다. */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; }
+body {
+  background: #f7f8f6;
+  font-family: "Malgun Gothic", "맑은 고딕", sans-serif;
+  color: #1c2420;
+  -webkit-font-smoothing: antialiased;
+}
+#stage { position: relative; width: 1920px; height: 1080px; }
+
+.scene {
+  position: absolute; inset: 0;
+  padding: 118px 120px 190px;
+  visibility: hidden; opacity: 0;
+}
+
+/* ── 공통 크롬 (진행 점 / 자막) — .scene 이 아니므로 장면 수에 안 잡힌다 ── */
+#dots { position: absolute; top: 54px; left: 0; right: 0; display: flex; gap: 14px; justify-content: center; }
+#dots i { width: 42px; height: 6px; border-radius: 3px; background: #d7ddd8; display: block; }
+#dots i.on { background: #2f7d4f; }
+#dots i.done { background: #a9c6b6; }
+
+#caption { position: absolute; left: 120px; right: 120px; bottom: 64px; display: flex; justify-content: center; }
+.cap-card {
+  background: #ffffff; border-radius: 18px; padding: 22px 38px;
+  box-shadow: 0 10px 30px rgba(24, 48, 36, .10), 0 2px 6px rgba(24, 48, 36, .06);
+  font-size: 30px; line-height: 1.45; color: #28322c; max-width: 1480px; text-align: center;
+}
+.cap-card b { color: #2f7d4f; }
+
+/* ── 카드 ── */
+.card {
+  background: #fff; border-radius: 20px;
+  box-shadow: 0 12px 34px rgba(24, 48, 36, .10), 0 2px 6px rgba(24, 48, 36, .06);
+}
+h1.title { font-size: 64px; font-weight: 700; letter-spacing: -1.5px; }
+h1.title em { font-style: normal; color: #2f7d4f; }
+.sub { font-size: 30px; color: #6b7a72; margin-top: 14px; }
+
+.tag {
+  display: inline-block; font-size: 19px; padding: 4px 13px; border-radius: 999px;
+  background: #eef3ef; color: #5d7a6b; vertical-align: middle;
+}
+.tag.sim { background: #fdf2e4; color: #9a6a25; }
+
+/* ── 막대 ── */
+.bar-row { display: grid; grid-template-columns: 300px 1fr 150px; align-items: center; gap: 24px; margin-top: 26px; }
+.bar-name { font-size: 28px; color: #41504a; text-align: right; }
+.bar-track { height: 34px; background: #eaefeb; border-radius: 17px; position: relative; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 17px; background: #2f7d4f; width: 0; }
+.bar-fill.warn { background: #c8783a; }
+.bar-fill.mute { background: #9fb3a8; }
+.bar-val { font-size: 30px; font-weight: 700; color: #26302b; }
+.bar-base { position: absolute; top: -6px; bottom: -6px; width: 3px; background: #b03a3a; }
+
+/* ── 터미널 ── */
+.term {
+  background: #101713; color: #d8e6dd; border-radius: 18px; padding: 34px 40px;
+  font-family: Consolas, "D2Coding", monospace; font-size: 23px; line-height: 1.5;
+  box-shadow: 0 16px 40px rgba(10, 24, 18, .28); white-space: pre; overflow: hidden;
+}
+.term .g { color: #7fd6a2; }
+.term .dim { color: #7c8f85; }
+
+/* ── 뷰파인더 / 플래시 ── */
+.vf { position: absolute; border: 5px solid #2f7d4f; width: 56px; height: 56px; }
+.flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+
+/* ── 장면별 배치 (좌표는 1920x1080 기준, 시간에 따라 변하는 값만 JS가 건드린다) ── */
+.scene > h1.title, .scene > .sub { position: absolute; left: 120px; }
+.scene > h1.title { top: 118px; }
+.scene > .sub     { top: 200px; }
+
+/* ① 문제 */
+#pb-exam { position: absolute; left: 120px; top: 300px; width: 760px; padding: 44px 48px; }
+#pb-q    { font-size: 38px; font-weight: 700; margin-bottom: 26px; }
+#pb-opts { font-size: 32px; color: #42514a; line-height: 1.9; }
+#pb-tag  { position: absolute; right: 24px; top: 20px; }
+#pb-vf   { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+/* 크기를 정수로 못박는다. 글자 폭에 따라 소수점 크기가 되면
+   둥근 모서리의 경계 픽셀이 프레임마다 미세하게 달라져 녹화가 결정적이지 않다. */
+#pb-bubble {
+  position: absolute; left: 1000px; top: 320px;
+  width: 420px; height: 88px; line-height: 44px;
+  background: #2f7d4f; color: #fff; font-size: 32px; padding: 22px 30px;
+  border-radius: 22px 22px 22px 6px;
+}
+#pb-think { position: absolute; left: 1000px; top: 430px; font-size: 30px; color: #8a9a92; letter-spacing: 6px; }
+#pb-ans   { position: absolute; left: 1000px; top: 490px; width: 640px; padding: 34px 38px; font-size: 34px; line-height: 1.75; }
+#pb-ans .k { color: #2f7d4f; font-weight: 700; }
+
+/* ② 종이 필터 */
+#pa-row { position: absolute; left: 120px; top: 272px; display: flex; gap: 45px; }
+.pcard { width: 300px; padding: 20px 20px 18px; text-align: center; }
+/* 400x120 을 260px로 줄이면 격자·물결 무늬가 뭉개져 무엇을 깔았는지 안 보인다.
+   줄이지 말고 원본 배율 그대로 가운데를 잘라서 보여준다. */
+.pcard .thumb { width: 260px; height: 84px; overflow: hidden; margin: 0 auto 14px;
+                border: 1px solid #e3e9e5; border-radius: 6px; }
+.pcard .thumb img { width: 400px; height: 120px; display: block; margin: -18px 0 0 -70px;
+                    image-rendering: pixelated; }
+.pcard .nm { font-size: 25px; font-weight: 700; }
+.pcard .ps { font-size: 23px; color: #6b7a72; margin-top: 6px; }
+#pa-iso { position: absolute; left: 120px; top: 530px; width: 1680px; padding: 26px 34px 30px; }
+#pa-isohead { font-size: 28px; font-weight: 700; margin-bottom: 18px; }
+#pa-isobody { display: flex; gap: 40px; align-items: center; }
+#pa-isobody figure { text-align: center; }
+#pa-isobody canvas, #pa-isobody img {
+  width: 520px; height: 156px; display: block; border: 1px solid #e3e9e5; border-radius: 6px; image-rendering: pixelated;
+}
+#pa-isobody figcaption { font-size: 24px; color: #5d6c64; margin-top: 10px; }
+#pa-isobody .arrow { font-size: 44px; color: #9fb3a8; }
+
+/* ③ 프레임 교대 */
+#al-frames { position: absolute; left: 120px; top: 268px; display: flex; gap: 40px; }
+.acard { width: 533px; padding: 18px; text-align: center; }
+.acard img { width: 497px; height: 155px; display: block; border-radius: 6px; border: 1px solid #e3e9e5; }
+.acard .nm { font-size: 26px; font-weight: 700; margin-top: 12px; }
+.acard .de { font-size: 22px; color: #6b7a72; margin-top: 4px; }
+#al-bars { position: absolute; left: 120px; top: 520px; width: 1680px; }
+
+/* ④ 움직이는 점 글자 */
+#mo-sheet { position: absolute; left: 120px; top: 262px; width: 1020px; padding: 36px 40px; display: flex; gap: 36px; }
+#mo-body { font-size: 27px; line-height: 1.75; color: #33403a; width: 460px; }
+#mo-body .k { color: #2f7d4f; font-weight: 700; }
+#mo-win { border: 1px solid #dfe6e1; border-radius: 10px; overflow: hidden; background: #111; height: 216px; }
+#mo-tag { position: absolute; right: 22px; bottom: 16px; }
+#mo-vf  { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+#mo-photo { position: absolute; left: 1220px; top: 300px; width: 344px; padding: 20px; text-align: center; }
+#mo-photo canvas { width: 304px; height: 144px; border-radius: 6px; display: block; }
+#mo-shotcap { font-size: 24px; color: #42514a; margin-top: 12px; font-weight: 700; }
+#mo-bars { position: absolute; left: 120px; top: 600px; width: 1680px; }
+
+/* ⑤ 실제 실행 */
+#ru-term { position: absolute; left: 120px; top: 262px; width: 1680px; height: 600px; }
+
+/* ⑥ 마무리 */
+#ou-limit  { position: absolute; left: 120px;  top: 300px; width: 800px; padding: 30px 36px; }
+#ou-effect { position: absolute; left: 1000px; top: 300px; width: 800px; padding: 30px 36px; }
+.ou-h { font-size: 27px; font-weight: 700; color: #2f7d4f; margin-bottom: 14px; }
+.ou-l { font-size: 25px; line-height: 1.7; color: #3b4a43; }
+#s-outro > h1.title { top: 620px; left: 120px; }
+#s-outro > .sub     { top: 710px; left: 120px; }
