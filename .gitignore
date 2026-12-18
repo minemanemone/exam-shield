@@ -1,6 +1,23 @@
+# 빌드 결과물
 build/
-out/
+.build/
 .vs/
-results/*.png
-results/*.txt
+*.exe
+*.pdb
+*.obj
+glasses_exam/glasses_exam
+
+# 프로그램 실행 결과 (샘플은 samples/ 에 있음)
+exam-shield/results/*.png
+exam-shield/results/*.txt
+glasses_exam/results/
+
+# 시연 영상 작업물 (완성본 mp4 만 추적)
+out/*
+!out/exam-shield-demo.mp4
+assets/motion/
+
+# 발표 자료 (PDF/DOCX, 저장소 밖에서 관리)
 docs/
+
+.superpowers/

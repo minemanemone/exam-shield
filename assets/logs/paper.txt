@@ -1,0 +1,4 @@
+grid PSNR: 21.15
+wave PSNR: 17.94
+ghost PSNR: 27.20
+iso PSNR: 4.41
