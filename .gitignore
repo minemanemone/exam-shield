@@ -1,4 +1,5 @@
-out/
+out/*
+!out/exam-shield-demo.mp4
 assets/motion/
 *.exe
 *.pdb
