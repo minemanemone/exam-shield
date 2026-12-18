@@ -3,3 +3,4 @@ assets/motion/
 *.exe
 *.pdb
 .superpowers/
+.build/

@@ -3,11 +3,13 @@
 set -e
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
-SCR="C:/Users/7번/AppData/Local/Temp/claude/s/679706989814/scratchpad"
-SHIELD="$SCR/build/shield.exe"                       # exam-shield cbt-cpp 빌드
-FINAL="$ROOT/../exam-shield-final/glasses_exam"       # final-submission 워크트리
-ZIG="$SCR/zig"
-zc() { python -I -c "import sys; sys.path.insert(0, r'$ZIG'); import runpy; sys.argv=['zig','c++']+sys.argv[1:]; runpy.run_module('ziglang', run_name='__main__')" "$@"; }
+# PC마다 다른 경로는 환경변수로 바꿀 수 있다 (HANDOFF.md 참고)
+SCR="${SCR:-$ROOT/.build}"                                  # 임시 빌드 폴더
+SHIELD="${SHIELD:-$SCR/shield.exe}"                         # exam-shield cbt-cpp 브랜치 빌드 결과
+FINAL="${FINAL:-$ROOT/../exam-shield-final/glasses_exam}"   # final-submission 브랜치의 glasses_exam 폴더
+mkdir -p "$SCR"
+# C++ 컴파일러: CXX가 있으면 그것(g++ 등), 없으면 ZIG 경로의 zig c++
+zc() { if [ -n "$CXX" ]; then "$CXX" "$@"; else python -I -c "import sys; sys.path.insert(0, r'$ZIG'); import runpy; sys.argv=['zig','c++']+sys.argv[1:]; runpy.run_module('ziglang', run_name='__main__')" "$@"; fi; }
 mkdir -p assets/paper assets/cbt assets/motion assets/logs
 
 # 1) 종이 필터: 원본 + 필터 4종 단독 (README 예시 파라미터)
