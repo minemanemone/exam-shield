@@ -7,9 +7,9 @@
 | 작업 | 상태 |
 |---|---|
 | Task 1 실제 자료 추출 | ✅ 완료 — 보강까지 끝남, `bash tools/check_assets.sh` 통과 |
-| Task 2 타임라인 엔진 + 장면 | ⏳ **여기부터** — 테스트는 있음 (`tools/test_timeline.js`). `video/` 아직 없음 |
-| Task 3 녹화기 | 미착수 (`tools/cdp.js`는 준비됨) |
-| Task 4 전체 렌더 + 검수 | 미착수 |
+| Task 2 타임라인 엔진 + 장면 | ✅ 완료 — `tools/test_timeline.js` 통과 |
+| Task 3 녹화기 | ✅ 완료 — `tools/record.js` |
+| Task 4 전체 렌더 + 검수 | ⏳ **여기부터** |
 
 `bash tools/check_assets.sh`는 이제 통과한다. 자료를 다시 뽑으려면 아래 "자료 다시 뽑기"를 볼 것.
 
@@ -59,12 +59,27 @@ cl /std:c++17 /O2 /utf-8 /EHsc /I include /I third_party/stb src/*.cpp src/cbt/*
 ```
 `assets/motion/`(90장, 약 100MB)은 용량 때문에 git에 없다. 위 명령으로 다시 만든다.
 
-## 바로 다음 할 일 (Task 2)
-`video/index.html`을 만들고 `tools/test_timeline.js`를 통과시킨다. 요구사항:
-- `window.DURATION === 162`, `window.sceneAt(t)`, `window.seek(t)`
-- 어느 시각에도 보이는 `.scene`은 정확히 1개
-- `seek(t)`는 t만 보고 그리는 순수 함수 (되감아도 같은 화면)
-- 숫자는 `assets/data.js`의 `window.DATA`에서만 가져올 것
+## 영상 만들기 (Task 3, 이미 끝남)
+
+```
+node tools/record.js                      # 전체 162초 -> out/demo.mp4 (약 10분)
+node tools/record.js --from 0 --to 5 --out out/clip.mp4   # 확인용 5초
+node tools/shots.js .build/shots "12,30,62,98,133,155"    # 장면별 대표 프레임 PNG
+```
+실시간 캡처가 아니라 `seek(i/30)` -> 스크린샷을 반복한다. 느리지만(초당 약 8프레임)
+끊긴 프레임이 안 생기고 몇 번을 돌려도 같은 영상이 나온다.
+
+ffmpeg는 `pip install imageio-ffmpeg` 로 받은 것을 자동으로 찾는다.
+못 찾으면 `FFMPEG=<경로> node tools/record.js`.
+
+주의: `python -I` 는 환경변수를 무시하므로 UTF-8 출력은 `-X utf8` 로 줘야 한다.
+안 그러면 경로에 한글이 있을 때 깨져서 ffmpeg를 못 찾는다.
+
+## 바로 다음 할 일 (Task 4)
+1. `node tools/record.js` 로 전체 렌더
+2. 길이 162±0.5초 / 1920x1080 / 30fps 확인
+3. `node tools/shots.js` 로 장면별 대표 프레임 6장을 눈으로 검수
+4. 폰으로 화면을 실제로 찍는 장면을 직접 촬영해 motion 장면 뒤에 붙이기 (아직 안 함)
 
 ## 장면 설계 메모 (Task 2용, 총 162초)
 공통: 1920×1080, 배경 #f7f8f6, 흰 카드 + 부드러운 그림자, 초록 #2f7d4f, 맑은 고딕. 위쪽에 6단계 진행 점, 아래쪽에 자막 카드.

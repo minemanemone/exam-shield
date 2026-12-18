@@ -4,3 +4,4 @@ assets/motion/
 *.pdb
 .superpowers/
 .build/
+out/
