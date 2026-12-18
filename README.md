@@ -13,7 +13,33 @@ AI 안경(카메라+문자 인식)으로 시험지를 찍어 답을 알아내는
 
 ---
 
+## 준비: 컴파일러
+
+| 환경 | 필요한 것 |
+|---|---|
+| **Windows (Visual Studio)** | Visual Studio 2022 (C++ 데스크톱 개발). 시작 메뉴에서 **`x64 Native Tools Command Prompt for VS 2022`** 를 열고 그 창에서 아래 명령을 친다. 일반 cmd/PowerShell 에서는 `cl`, `cmake` 가 잡히지 않는다 |
+| Windows (MinGW) / Linux / macOS | `g++` (C++17), `make`, `cmake` |
+
+Windows 의 명령 프롬프트에서는 실행 파일 앞에 **`.\`** 를 붙여야 한다 (`.\glasses_exam.exe`).
+`make` 는 Visual Studio 에 들어 있지 않으므로, Windows 에서는 아래 `cl` 한 줄을 쓴다.
+
+---
+
 ## 1) glasses_exam — 최종 프로그램
+
+**Windows (Visual Studio)** — `x64 Native Tools Command Prompt for VS 2022` 에서:
+
+```
+cd glasses_exam
+cl /std:c++17 /utf-8 /EHsc /O2 /Fe:glasses_exam.exe src\main.cpp ws2_32.lib
+
+.\glasses_exam.exe              메뉴 실행
+.\glasses_exam.exe --attack     움직임 글자 촬영 공격 시뮬레이션
+.\glasses_exam.exe --alternate  프레임 교대 시뮬레이션 (메인 방식 1)
+.\glasses_exam.exe --serve      웹 화면 서버 -> http://localhost:8080
+```
+
+**g++ 환경 (MinGW / Linux / macOS)**:
 
 ```
 cd glasses_exam
@@ -22,28 +48,29 @@ make                        # g++ -std=c++17 -O2 -Wall -Wextra (Windows는 -lws2
 ./glasses_exam --attack     # 움직임 글자 촬영 공격 시뮬레이션
 ./glasses_exam --alternate  # 프레임 교대 시뮬레이션 (메인 방식 1)
 ./glasses_exam --serve      # 웹 화면 서버 -> http://localhost:8080 (PDF/Word 올리기, 영역 드래그, 변환)
-./glasses_exam --import data/samples/문제지.pdf   # PDF/Word 문제지를 C++이 직접 읽어 변환
-./glasses_exam --sheet data/sheet.txt             # {{원래값|미끼값}} 표시가 있는 문제지 변환
+```
+
+문제지 변환 (양쪽 공통, 실행 파일 이름만 다름):
+
+```
+--import data/samples/문제지.pdf   # PDF/Word 문제지를 C++이 직접 읽어 변환
+--sheet data/sheet.txt             # {{원래값|미끼값}} 표시가 있는 문제지 변환
 ```
 
 메뉴: 1 시험 응시 · 2 문제지 파일(PDF·Word·텍스트) 불러와 변환 · 3 촬영 공격 시뮬레이션 ·
 4 노출별 실험 · 5 보호 화면 미리보기 · 6 프레임 교대 시뮬레이션 · 7 프레임 교대 화면 보기 ·
 8 종료 · 9 웹 화면으로 문제지 변환(서버)
 
-make 없이 직접 컴파일할 때:
-
-```
-g++ -std=c++17 -O2 -o glasses_exam src/main.cpp -lws2_32     # MinGW
-cl /std:c++17 /utf-8 /EHsc /O2 /Fe:glasses_exam.exe src/main.cpp ws2_32.lib   # MSVC
-```
-
 `src/` 는 `main.cpp` 하나만 컴파일하면 되는 헤더 구성이다. `tools/` 는 실험할 때 쓴
 일회성 측정 프로그램들로, 본 프로그램 빌드에는 필요 없다.
 
-자체 점검:
+자체 점검 (tests/test_display.cpp — 움직임 엔진 13개 항목):
 
 ```
-make test        # tests/test_display.cpp — 움직임 엔진 13개 항목
+cl /std:c++17 /utf-8 /EHsc /O2 /I src /Fe:run_tests.exe tests\test_display.cpp   # Windows
+.\run_tests.exe
+
+make test        # g++ 환경
 ```
 
 ### 움직임 엔진 설정 (`DisplayConfig`, `src/display.h`)
@@ -66,8 +93,11 @@ make test        # tests/test_display.cpp — 움직임 엔진 13개 항목
 
 ```
 cd exam-shield
-cmake -S . -B build && cmake --build build
-./build/shield              # Windows: build\Debug\shield.exe
+cmake -S . -B build
+cmake --build build
+
+.\build\Debug\shield.exe   # Windows (Visual Studio)
+./build/shield              # g++ 환경
 ```
 
 필터 4종(미세 격자·물결선·유령 글자·등밝기 색)과 MSE/PSNR 측정, CBT 프레임 교대(7·8번 메뉴).
