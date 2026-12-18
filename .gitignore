@@ -1,0 +1,5 @@
+out/
+assets/motion/
+*.exe
+*.pdb
+.superpowers/
